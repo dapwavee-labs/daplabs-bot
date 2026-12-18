@@ -1,6 +1,9 @@
+const path = require('path');
 const { AttachmentBuilder, EmbedBuilder } = require('discord.js');
 const { createCanvas, loadImage } = require('@napi-rs/canvas');
 const { getGuildConfig, updateGuildConfig } = require('../configStore');
+
+const MASCOT_PATH = path.join(__dirname, '..', '..', 'assets', 'mascot.png');
 
 function isValidHexColor(hex) {
   return typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex.trim());
@@ -20,26 +23,40 @@ async function generateWelcomeCardBuffer(member, welcomeCfg) {
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
 
-  const bgColor = isValidHexColor(welcomeCfg.bgColor) ? welcomeCfg.bgColor : '#0f172a';
-  const accent = isValidHexColor(welcomeCfg.accentColor) ? welcomeCfg.accentColor : '#38bdf8';
+  const bgColor = isValidHexColor(welcomeCfg.bgColor) ? welcomeCfg.bgColor : '#052e16';
+  const accent = isValidHexColor(welcomeCfg.accentColor) ? welcomeCfg.accentColor : '#22c55e';
 
-  // Background gradient
+  // Background gradient bernuansa hijau gelap elegan
   const grad = ctx.createLinearGradient(0, 0, width, height);
   grad.addColorStop(0, bgColor);
-  grad.addColorStop(1, '#020617');
+  grad.addColorStop(0.55, '#064e3b');
+  grad.addColorStop(1, '#022c22');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle decorative glow circles
+  // Decorative green glow circles
   ctx.save();
-  ctx.globalAlpha = 0.16;
+  ctx.globalAlpha = 0.22;
   ctx.fillStyle = accent;
   ctx.beginPath();
-  ctx.arc(width - 90, 70, 170, 0, Math.PI * 2);
+  ctx.arc(width - 115, height / 2, 165, 0, Math.PI * 2);
   ctx.fill();
+  ctx.globalAlpha = 0.14;
   ctx.beginPath();
   ctx.arc(130, height - 30, 120, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+
+  // Subtle green grid accent lines
+  ctx.save();
+  ctx.strokeStyle = 'rgba(74, 222, 128, 0.08)';
+  ctx.lineWidth = 1;
+  for (let x = 40; x < width; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, 14);
+    ctx.lineTo(x, height - 14);
+    ctx.stroke();
+  }
   ctx.restore();
 
   // Outer frame border
@@ -106,10 +123,43 @@ async function generateWelcomeCardBuffer(member, welcomeCfg) {
   const badgeText = `Member #${member.guild.memberCount}`;
   ctx.font = 'bold 20px sans-serif';
   const badgeWidth = ctx.measureText(badgeText).width + 34;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fillStyle = 'rgba(34, 197, 94, 0.22)';
   ctx.fillRect(textX, 232, badgeWidth, 38);
-  ctx.fillStyle = '#e2e8f0';
+  ctx.strokeStyle = 'rgba(74, 222, 128, 0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(textX, 232, badgeWidth, 38);
+  ctx.fillStyle = '#dcfce7';
   ctx.fillText(badgeText, textX + 17, 258);
+
+  // Mascot Paw Patrol ijo (Rocky) di sisi kanan
+  try {
+    const mascotImg = await loadImage(MASCOT_PATH);
+    const mascotX = width - 125;
+    const mascotY = height / 2;
+    const mascotR = 82;
+
+    // Outer green glow ring
+    ctx.beginPath();
+    ctx.arc(mascotX, mascotY, mascotR + 6, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(mascotX, mascotY, mascotR, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(
+      mascotImg,
+      mascotX - mascotR,
+      mascotY - mascotR,
+      mascotR * 2,
+      mascotR * 2
+    );
+    ctx.restore();
+  } catch {
+    // Abaikan jika file mascot tidak ditemukan
+  }
 
   return canvas.toBuffer('image/png');
 }

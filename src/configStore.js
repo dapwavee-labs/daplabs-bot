@@ -41,8 +41,8 @@ function getGuildConfig(guildId) {
         channelId: null,
         title: 'WELCOME',
         subtitle: 'Selamat datang {user}! Kamu member ke-{memberCount}.',
-        accentColor: '#38bdf8',
-        bgColor: '#0f172a',
+        accentColor: '#22c55e',
+        bgColor: '#052e16',
       },
       belisc: {
         enabled: false,
