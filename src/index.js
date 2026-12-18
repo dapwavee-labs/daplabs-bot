@@ -65,6 +65,14 @@ const {
   handleAdminCommand,
   handleAdminButtons,
 } = require('./features/dapcode/admin');
+const {
+  sendBoostAnnouncement,
+  handleSetupBoost,
+  handleTestBoost,
+  broadcastTakoDonation,
+  handleSetupDonation,
+  handleTestDonation,
+} = require('./features/dapcode/celebrations');
 const { getGuildConfig } = require('./configStore');
 
 const token = process.env.DISCORD_TOKEN;
@@ -103,6 +111,17 @@ client.on(Events.GuildMemberAdd, async (member) => {
     await sendWelcomeForMember(member);
   } catch (err) {
     console.error('[Welcome] Gagal kirim welcome card:', err);
+  }
+});
+
+// Auto Server Boost Card saat member boost server
+client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
+  try {
+    if (!oldMember.premiumSince && newMember.premiumSince) {
+      await sendBoostAnnouncement(newMember);
+    }
+  } catch (err) {
+    console.error('[Boost] Gagal kirim boost card:', err);
   }
 });
 
@@ -235,6 +254,18 @@ client.on(Events.InteractionCreate, async (interaction) => {
       case 'admin':
         await handleAdminCommand(interaction);
         break;
+      case 'setup-boost':
+        await handleSetupBoost(interaction);
+        break;
+      case 'test-boost':
+        await handleTestBoost(interaction);
+        break;
+      case 'setup-donation':
+        await handleSetupDonation(interaction);
+        break;
+      case 'test-donation':
+        await handleTestDonation(interaction);
+        break;
       default:
         break;
     }
@@ -250,10 +281,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
-// Jalankan HTTP Server (Health check 24/7 + Webhook Belisc)
+// Jalankan HTTP Server (Health check 24/7 + Webhook Belisc & Tako.id)
 startHttpServer({
   client,
   onBeliscOrder: (payload) => broadcastBeliscOrder(client, payload),
+  onTakoDonation: (payload) => broadcastTakoDonation(client, payload),
 });
 
 client.login(token);

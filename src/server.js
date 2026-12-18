@@ -1,6 +1,6 @@
 const express = require('express');
 
-function startHttpServer({ client, onBeliscOrder }) {
+function startHttpServer({ client, onBeliscOrder, onTakoDonation }) {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -48,9 +48,36 @@ function startHttpServer({ client, onBeliscOrder }) {
     }
   });
 
+  // Webhook endpoint untuk menerima notifikasi donasi dari Tako.id
+  // POST /webhook/tako
+  app.post('/webhook/tako', async (req, res) => {
+    const expectedSecret = process.env.TAKO_WEBHOOK_SECRET;
+    const providedSecret =
+      req.headers['x-tako-secret'] ||
+      req.headers['x-webhook-secret'] ||
+      req.query.secret;
+
+    if (expectedSecret && providedSecret !== expectedSecret) {
+      return res.status(401).json({ ok: false, error: 'Unauthorized: invalid tako webhook secret' });
+    }
+
+    const payload = req.body;
+    if (!payload || typeof payload !== 'object') {
+      return res.status(400).json({ ok: false, error: 'Invalid JSON payload' });
+    }
+
+    try {
+      const result = onTakoDonation ? await onTakoDonation(payload) : { delivered: 0 };
+      return res.json({ ok: true, delivered: result.delivered });
+    } catch (err) {
+      console.error('[Webhook Tako] Error:', err);
+      return res.status(500).json({ ok: false, error: 'Internal error processing donation' });
+    }
+  });
+
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, () => {
-    console.log(`[HTTP] Server aktif di port ${port} (healthcheck: /, webhook: POST /webhook/belisc)`);
+    console.log(`[HTTP] Server aktif di port ${port} (healthcheck: /, webhooks: /webhook/belisc, /webhook/tako)`);
   });
 
   return app;

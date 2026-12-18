@@ -480,6 +480,35 @@ const commandBuilders = [
         .addStringOption((o) => o.setName('notes').setDescription('Catatan rilis tambahan').setRequired(false))
     )
     .addSubcommand((sub) => sub.setName('stats').setDescription('Lihat statistik lengkap DapCode Assistant')),
+
+  // === SERVER BOOST & TAKO.ID DONATION ===
+  new SlashCommandBuilder()
+    .setName('setup-boost')
+    .setDescription('Atur channel notifikasi Server Boost Card')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) =>
+      o.setName('channel').setDescription('Channel tempat kartu Server Boost dikirim').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)
+    )
+    .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan notifikasi boost (default: true)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('test-boost')
+    .setDescription('Kirim preview Server Boost Card ke channel yang sudah diatur')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+
+  new SlashCommandBuilder()
+    .setName('setup-donation')
+    .setDescription('Atur channel notifikasi donasi dari Tako.id')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) =>
+      o.setName('channel').setDescription('Channel tempat kartu donasi Tako.id dikirim').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)
+    )
+    .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan notifikasi donasi (default: true)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('test-donation')
+    .setDescription('Kirim preview Tako.id Donation Card ke channel yang sudah diatur')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {
