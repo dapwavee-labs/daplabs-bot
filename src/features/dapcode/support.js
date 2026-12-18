@@ -29,44 +29,19 @@ const { ensureHelpAndStaffChannels } = require('./channels');
 
 const MAX_OPEN_TICKETS_PER_USER = 2;
 
-function buildSupportPanelEmbed(guild) {
-  const iconUrl = guild?.iconURL({ size: 128 }) || guild?.client?.user?.displayAvatarURL({ size: 128 }) || undefined;
-
-  const embed = new EmbedBuilder()
+function buildSupportPanelEmbed() {
+  return new EmbedBuilder()
     .setColor('#22c55e')
-    .setAuthor({
-      name: 'DapCode Assistant • Help Center',
-      iconURL: iconUrl,
-    })
-    .setTitle('🎫  DapCode Support Center')
+    .setTitle('DapCode Support Center')
     .setDescription(
-      'Butuh bantuan terkait produk, instalasi, atau pembelian **BeliSC**?\nBuat tiket privat agar tim staf **DapCode** dapat membantu secara langsung.'
+      [
+        'Butuh bantuan terkait produk, instalasi, atau pembelian **BeliSC**?',
+        'Klik tombol di bawah untuk membuat tiket privat bersama tim **DapCode**.',
+        '',
+        'General  ·  Verification  ·  Product Support  ·  Bug Report',
+      ].join('\n')
     )
-    .addFields(
-      {
-        name: '📂  Kategori Bantuan',
-        value: [
-          '› **General Support** — Pertanyaan umum seputar DapCode',
-          '› **Purchase Verification** — Kendala verifikasi pesanan BeliSC',
-          '› **Product Support** — Bantuan teknis produk yang dimiliki',
-          '› **Bug Report** — Laporan kendala privat bersama staf',
-        ].join('\n'),
-        inline: false,
-      },
-      {
-        name: '📌  Ketentuan Tiket',
-        value: [
-          '› Jelaskan kendala secara lengkap agar penanganan lebih cepat.',
-          '› Jangan membuat tiket berulang untuk masalah yang sama.',
-          '› **Jangan** membagikan password, token, atau data sensitif.',
-        ].join('\n'),
-        inline: false,
-      }
-    )
-    .setFooter({ text: 'DapCode Assistant • Support Center' });
-
-  if (iconUrl) embed.setThumbnail(iconUrl);
-  return embed;
+    .setFooter({ text: 'DapCode Assistant • Jangan bagikan password, token, atau data sensitif' });
 }
 
 function buildSupportPanelButtons() {

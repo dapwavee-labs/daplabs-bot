@@ -34,49 +34,19 @@ function getStatusMeta(status) {
   return STATUS_STYLE[status] || STATUS_STYLE.Open;
 }
 
-function buildBugPanelEmbed(guild) {
-  const iconUrl = guild?.iconURL({ size: 128 }) || guild?.client?.user?.displayAvatarURL({ size: 128 }) || undefined;
-
-  const embed = new EmbedBuilder()
+function buildBugPanelEmbed() {
+  return new EmbedBuilder()
     .setColor('#38bdf8')
-    .setAuthor({
-      name: 'DapCode Assistant • Help Center',
-      iconURL: iconUrl,
-    })
-    .setTitle('🐛  Bug Report Center')
+    .setTitle('Bug Report Center')
     .setDescription(
-      'Menemukan error atau kendala pada produk **DapCode**?\nLaporkan langsung melalui formulir interaktif di bawah agar tim **DapWave** segera menindaklanjuti.'
+      [
+        'Menemukan error atau kendala pada produk **DapCode**?',
+        'Klik tombol di bawah untuk mengisi formulir — laporan akan tampil otomatis di channel ini.',
+        '',
+        '🔴 Open  ·  🟡 Investigating  ·  🟢 Fixed  ·  ⚫ Closed',
+      ].join('\n')
     )
-    .addFields(
-      {
-        name: '📋  Cara Melaporkan',
-        value: [
-          '`1.` Klik tombol **🐛 Report a Bug** di bawah.',
-          '`2.` Masukkan nama produk (contoh: `RestoFlow`) & detail masalah.',
-          '`3.` Sertakan langkah reproduksi agar tim bisa meniru bug.',
-          '`4.` Tekan **Submit** — laporan otomatis tampil di channel ini.',
-        ].join('\n'),
-        inline: false,
-      },
-      {
-        name: '💡  Tips Laporan Berkualitas',
-        value: [
-          '› Gunakan judul yang singkat dan spesifik.',
-          '› Pastikan bug belum pernah dilaporkan sebelumnya.',
-          '› **Jangan** sertakan password, token, atau data sensitif.',
-        ].join('\n'),
-        inline: false,
-      },
-      {
-        name: '🏷️  Indikator Status',
-        value: '🔴 `Open`  •  🟡 `Investigating`  •  🟢 `Fixed`  •  ⚫ `Closed`',
-        inline: false,
-      }
-    )
-    .setFooter({ text: 'DapCode Assistant • Bug Reporting System' });
-
-  if (iconUrl) embed.setThumbnail(iconUrl);
-  return embed;
+    .setFooter({ text: 'DapCode Assistant • Jangan sertakan password, token, atau data sensitif' });
 }
 
 function buildBugPanelButtons() {
