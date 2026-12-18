@@ -19,15 +19,15 @@ const {
   updateGuildSettings,
   addAuditLog,
 } = require('../../dapcodeStore');
-const { checkRateLimit, safeReply } = require('../../utils/rateLimiter');
+const { checkRateLimit, acquireLock, releaseLock, safeReply } = require('../../utils/rateLimiter');
 const { isStaffOrAdmin } = require('./help');
 const { ensureHelpAndStaffChannels } = require('./channels');
 
 const STATUS_STYLE = {
-  Open: { color: '#ef4444', label: '🔴 Open' },
-  Investigating: { color: '#f59e0b', label: '🟡 Investigating' },
-  Fixed: { color: '#22c55e', label: '🟢 Fixed' },
-  Closed: { color: '#64748b', label: '⚫ Closed' },
+  Open: { color: '#ef4444', icon: '🔴', label: 'Open' },
+  Investigating: { color: '#f59e0b', icon: '🟡', label: 'Investigating' },
+  Fixed: { color: '#22c55e', icon: '🟢', label: 'Fixed' },
+  Closed: { color: '#64748b', icon: '⚫', label: 'Closed' },
 };
 
 function getStatusMeta(status) {
@@ -36,26 +36,31 @@ function getStatusMeta(status) {
 
 function buildBugPanelEmbed() {
   return new EmbedBuilder()
-    .setColor('#ef4444')
+    .setColor('#38bdf8')
     .setTitle('🐛 Bug Report Center')
     .setDescription(
       [
-        'Menemukan masalah atau error pada produk DapCode?',
+        'Menemukan bug atau kendala saat menggunakan produk DapCode?',
         '',
-        'Laporkan bug melalui tombol di bawah agar tim DapWave dapat memeriksa dan memperbaikinya.',
+        'Bantu kami meningkatkan kualitas produk dengan mengirimkan laporan melalui formulir yang tersedia.',
         '',
-        '**Sebelum mengirim laporan:**',
-        '1. Pastikan menggunakan versi produk terbaru.',
-        '2. Periksa apakah masalah sudah pernah dilaporkan.',
-        '3. Jelaskan masalah secara spesifik.',
-        '4. Sertakan langkah untuk memunculkan masalah.',
-        '5. Lampirkan screenshot jika diperlukan.',
-        '6. Jangan membagikan password, token, atau informasi pribadi.',
+        '**📋 Cara Melaporkan**',
+        '1. Klik tombol **Report a Bug** di bawah.',
+        '2. Pilih atau masukkan nama produk.',
+        '3. Jelaskan masalah yang ditemukan.',
+        '4. Tuliskan langkah untuk memunculkan masalah.',
+        '5. Kirim formulir.',
+        '6. Laporan akan muncul secara otomatis di channel ini.',
         '',
-        '📌 Semua laporan akan diperiksa oleh tim DapWave.',
+        '**💡 Tips Laporan**',
+        '• Gunakan judul yang jelas.',
+        '• Jelaskan masalah secara spesifik.',
+        '• Sertakan langkah yang bisa diikuti untuk menemukan bug.',
+        '• Pastikan masalah belum pernah dilaporkan.',
+        '• Jangan membagikan password, token, atau informasi sensitif.',
       ].join('\n')
     )
-    .setFooter({ text: 'DapCode Assistant • Bug Report Center' });
+    .setFooter({ text: 'DapCode Assistant • Bug Reporting System' });
 }
 
 function buildBugPanelButtons() {
@@ -64,20 +69,72 @@ function buildBugPanelButtons() {
       new ButtonBuilder()
         .setCustomId('bug_panel_report')
         .setLabel('🐛 Report a Bug')
-        .setStyle(ButtonStyle.Danger),
-      new ButtonBuilder()
-        .setCustomId('bug_panel_mine')
-        .setLabel('📋 My Reports')
-        .setStyle(ButtonStyle.Secondary),
-      new ButtonBuilder()
-        .setCustomId('bug_panel_guide')
-        .setLabel('📖 Reporting Guide')
         .setStyle(ButtonStyle.Primary)
     ),
   ];
 }
 
-function buildStaffBugCard(report, product) {
+function buildBugReportModal() {
+  const modal = new ModalBuilder()
+    .setCustomId('bug_modal_submit')
+    .setTitle('🐛 Submit Bug Report');
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('bug_product')
+        .setLabel('Product Name')
+        .setPlaceholder('Contoh: RestoFlow')
+        .setStyle(TextInputStyle.Short)
+        .setMinLength(2)
+        .setMaxLength(60)
+        .setRequired(true)
+    ),
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('bug_title')
+        .setLabel('Bug Title')
+        .setPlaceholder('Contoh: Tombol checkout tidak berfungsi')
+        .setStyle(TextInputStyle.Short)
+        .setMinLength(5)
+        .setMaxLength(100)
+        .setRequired(true)
+    ),
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('bug_desc')
+        .setLabel('Bug Description')
+        .setPlaceholder('Jelaskan masalah secara lengkap...')
+        .setStyle(TextInputStyle.Paragraph)
+        .setMinLength(10)
+        .setMaxLength(800)
+        .setRequired(true)
+    ),
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('bug_steps')
+        .setLabel('Steps to Reproduce')
+        .setPlaceholder('1. Buka halaman menu\n2. Tambahkan produk ke keranjang\n3. Tekan Checkout')
+        .setStyle(TextInputStyle.Paragraph)
+        .setMinLength(5)
+        .setMaxLength(800)
+        .setRequired(true)
+    ),
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('bug_expected')
+        .setLabel('Expected Result (Opsional)')
+        .setPlaceholder('Jelaskan hasil yang seharusnya terjadi...')
+        .setStyle(TextInputStyle.Paragraph)
+        .setMaxLength(400)
+        .setRequired(false)
+    )
+  );
+
+  return modal;
+}
+
+function buildPublicBugReportEmbed(report, product) {
   const meta = getStatusMeta(report.status);
   const ts = Math.floor(new Date(report.createdAt).getTime() / 1000);
 
@@ -85,29 +142,35 @@ function buildStaffBugCard(report, product) {
     .setColor(meta.color)
     .setTitle(`🐛 Bug Report #${report.id}`)
     .addFields(
-      { name: 'Product', value: product ? product.name : report.productId, inline: true },
-      { name: 'Reported By', value: `${report.username || `<@${report.userId}>`} (<@${report.userId}>)`, inline: true },
-      { name: 'Status', value: meta.label, inline: true },
-      { name: 'Bug Title', value: report.title },
-      { name: 'Description', value: report.description.slice(0, 1024) },
-      { name: 'Steps to Reproduce', value: report.steps.slice(0, 1024) },
-      { name: 'Expected Result', value: (report.expected || '—').slice(0, 512), inline: true },
-      { name: 'Actual Result', value: (report.actual || '—').slice(0, 512), inline: true },
-      { name: 'Reported At', value: `<t:${ts}:F>`, inline: false }
+      { name: '📦 Product', value: product ? product.name : report.productId, inline: true },
+      { name: '👤 Reported By', value: `<@${report.userId}>`, inline: true },
+      { name: `${meta.icon} Status`, value: meta.label, inline: true },
+      { name: '📝 Bug Title', value: report.title },
+      { name: '📋 Description', value: report.description.slice(0, 1024) },
+      { name: '🔄 Steps to Reproduce', value: report.steps.slice(0, 1024) },
+      { name: '🎯 Expected Result', value: (report.expected || '—').slice(0, 512) },
+      { name: '🕒 Submitted', value: `<t:${ts}:F>` }
     )
-    .setFooter({ text: 'DapCode Assistant • Staff Bug Report Logs' })
+    .setFooter({ text: `DapCode Assistant • ${report.id}` })
     .setTimestamp(new Date(report.updatedAt || report.createdAt));
 
   if (Array.isArray(report.attachments) && report.attachments.length > 0) {
-    embed.addFields({
-      name: `Lampiran (${report.attachments.length})`,
-      value: report.attachments.map((a, i) => `${i + 1}. [${a.name}](${a.url})`).join('\n').slice(0, 1024),
-    });
     const firstImg = report.attachments.find((a) => a.contentType?.startsWith('image/'));
     if (firstImg) embed.setImage(firstImg.url);
   }
 
   return embed;
+}
+
+function buildPublicBugReportButtons() {
+  return [
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('bug_panel_report')
+        .setLabel('🐛 Report Another Bug')
+        .setStyle(ButtonStyle.Primary)
+    ),
+  ];
 }
 
 function buildStaffBugButtons(reportId, status) {
@@ -145,57 +208,27 @@ function buildUserReportDetailEmbed(report, product) {
     .setColor(meta.color)
     .setTitle(`📋 Detail Laporan — ${report.id}`)
     .addFields(
-      { name: 'Product', value: product ? product.name : report.productId, inline: true },
-      { name: 'Status', value: meta.label, inline: true },
-      { name: 'Bug Title', value: report.title },
-      { name: 'Description', value: report.description.slice(0, 1024) },
-      { name: 'Steps to Reproduce', value: report.steps.slice(0, 1024) },
-      { name: 'Expected Result', value: (report.expected || '—').slice(0, 512), inline: true },
-      { name: 'Actual Result', value: (report.actual || '—').slice(0, 512), inline: true },
-      { name: 'Created At', value: `<t:${createdTs}:F>`, inline: true },
-      { name: 'Last Updated', value: `<t:${updatedTs}:R>`, inline: true }
+      { name: '📦 Product', value: product ? product.name : report.productId, inline: true },
+      { name: `${meta.icon} Status`, value: meta.label, inline: true },
+      { name: '📝 Bug Title', value: report.title },
+      { name: '📋 Description', value: report.description.slice(0, 1024) },
+      { name: '🔄 Steps to Reproduce', value: report.steps.slice(0, 1024) },
+      { name: '🎯 Expected Result', value: (report.expected || '—').slice(0, 512) },
+      { name: '🕒 Submitted', value: `<t:${createdTs}:F>`, inline: true },
+      { name: 'Diperbarui', value: `<t:${updatedTs}:R>`, inline: true }
     )
-    .setFooter({ text: 'DapCode Assistant • Gunakan /bugreport attach untuk melampirkan screenshot' });
+    .setFooter({ text: `DapCode Assistant • ${report.id}` });
 }
 
-async function openBugProductSelector(interaction) {
-  const rl = checkRateLimit(interaction.user.id, 'bugreport_open', 10000);
+async function openBugModalDirect(interaction) {
+  const rl = checkRateLimit(interaction.user.id, 'bugreport_open', 8000);
   if (!rl.allowed) {
     return safeReply(interaction, {
-      content: `Tunggu ${rl.retryAfterSec} detik sebelum membuat laporan bug baru.`,
+      content: `Tunggu ${rl.retryAfterSec} detik sebelum membuka formulir laporan bug lagi.`,
       ephemeral: true,
     });
   }
-
-  const products = listProducts({ includeDisabled: false });
-  if (products.length === 0) {
-    return safeReply(interaction, {
-      content: 'Belum ada produk aktif untuk dilaporkan saat ini.',
-      ephemeral: true,
-    });
-  }
-
-  const select = new StringSelectMenuBuilder()
-    .setCustomId(`bug_select_prod:${interaction.user.id}`)
-    .setPlaceholder('Pilih produk yang mengalami masalah...')
-    .addOptions(
-      products.slice(0, 25).map((p) => ({
-        label: p.name,
-        description: `Versi v${p.version}`,
-        value: p.id,
-      }))
-    );
-
-  const embed = new EmbedBuilder()
-    .setColor('#ef4444')
-    .setTitle('🐛 Pilih Produk')
-    .setDescription('Pilih produk DapCode yang mengalami bug untuk membuka formulir laporan.');
-
-  await safeReply(interaction, {
-    embeds: [embed],
-    components: [new ActionRowBuilder().addComponents(select)],
-    ephemeral: true,
-  });
+  await interaction.showModal(buildBugReportModal());
 }
 
 async function sendMyBugReports(interaction) {
@@ -204,16 +237,14 @@ async function sendMyBugReports(interaction) {
     const empty = new EmbedBuilder()
       .setColor('#64748b')
       .setTitle('📋 Laporan Bug Saya')
-      .setDescription('Kamu belum pernah mengirim laporan bug.\n\nKlik tombol di bawah jika menemukan masalah pada produk DapCode.')
+      .setDescription('Kamu belum pernah mengirim laporan bug.\n\nKlik tombol di bawah untuk membuka formulir laporan bug.')
       .setFooter({ text: 'DapCode Assistant' });
 
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('bug_panel_report')
-        .setLabel('🐛 Report a Bug')
-        .setStyle(ButtonStyle.Danger)
-    );
-    return safeReply(interaction, { embeds: [empty], components: [row], ephemeral: true });
+    return safeReply(interaction, {
+      embeds: [empty],
+      components: buildBugPanelButtons(),
+      ephemeral: true,
+    });
   }
 
   const recent = reports.slice(0, 15);
@@ -221,15 +252,14 @@ async function sendMyBugReports(interaction) {
     const p = findProduct(r.productId);
     const meta = getStatusMeta(r.status);
     const createdTs = Math.floor(new Date(r.createdAt).getTime() / 1000);
-    const updatedTs = Math.floor(new Date(r.updatedAt || r.createdAt).getTime() / 1000);
-    return `• **${r.id}** — ${p ? p.name : r.productId} | ${meta.label}\n  *${r.title}* • Dibuat <t:${createdTs}:d> • Diperbarui <t:${updatedTs}:R>`;
+    return `• **${r.id}** — ${p ? p.name : r.productId} | ${meta.icon} ${meta.label}\n  *${r.title}* • <t:${createdTs}:d>`;
   });
 
   const embed = new EmbedBuilder()
     .setColor('#38bdf8')
     .setTitle(`📋 Laporan Bug Saya (${reports.length})`)
     .setDescription(lines.join('\n\n').slice(0, 3900))
-    .setFooter({ text: 'Pilih laporan di bawah untuk melihat detail lengkap • DapCode Assistant' });
+    .setFooter({ text: 'Pilih laporan di bawah untuk melihat detail • DapCode Assistant' });
 
   const select = new StringSelectMenuBuilder()
     .setCustomId(`bug_mine_view:${interaction.user.id}`)
@@ -249,45 +279,12 @@ async function sendMyBugReports(interaction) {
   });
 }
 
-async function sendReportingGuide(interaction) {
-  const embed = new EmbedBuilder()
-    .setColor('#38bdf8')
-    .setTitle('📖 How to Report a Bug')
-    .setDescription(
-      [
-        '1. Pilih produk yang mengalami masalah.',
-        '2. Tulis judul bug secara singkat.',
-        '3. Jelaskan masalah yang ditemukan.',
-        '4. Tuliskan langkah-langkah agar bug bisa direproduksi.',
-        '5. Jelaskan hasil yang diharapkan dan hasil sebenarnya.',
-        '6. Tambahkan screenshot jika diperlukan (gunakan `/bugreport attach`).',
-        '7. Kirim laporan dan simpan Report ID.',
-      ].join('\n')
-    )
-    .addFields({
-      name: 'Contoh Laporan Baik',
-      value: [
-        '**Product:** RestoFlow',
-        '**Title:** Checkout WhatsApp tidak membuka aplikasi.',
-        '**Steps:**',
-        '1. Tambahkan produk ke cart.',
-        '2. Klik Checkout.',
-        '3. Perhatikan hasilnya.',
-        '**Expected:** WhatsApp terbuka dengan rincian pesanan.',
-        '**Actual:** Tidak terjadi apa-apa.',
-      ].join('\n'),
-    })
-    .setFooter({ text: 'DapCode Assistant • Jangan sertakan password, token, atau data sensitif' });
-
-  await safeReply(interaction, { embeds: [embed], ephemeral: true });
-}
-
 // === Slash Command Handler: /bugreport ===
 async function handleBugReportCommand(interaction) {
   const sub = interaction.options.getSubcommand(true);
 
   if (sub === 'report') {
-    return openBugProductSelector(interaction);
+    return openBugModalDirect(interaction);
   }
 
   if (sub === 'mine') {
@@ -308,22 +305,32 @@ async function handleBugReportCommand(interaction) {
 
     const attachments = [...(report.attachments || []), { name: file.name, url: file.url, contentType: file.contentType || '' }].slice(-5);
     const updated = updateBugReport(report.id, { attachments });
+    const prod = findProduct(updated.productId);
 
-    // Perbarui card staf di 📋〢bug-report-logs
+    // Update embed publik & staf
+    if (updated.publicChannelId && updated.publicMessageId) {
+      const ch = await interaction.guild.channels.fetch(updated.publicChannelId).catch(() => null);
+      const msg = ch ? await ch.messages.fetch(updated.publicMessageId).catch(() => null) : null;
+      if (msg) {
+        await msg.edit({
+          embeds: [buildPublicBugReportEmbed(updated, prod)],
+          components: buildPublicBugReportButtons(),
+        }).catch(() => {});
+      }
+    }
     if (updated.staffChannelId && updated.staffMessageId) {
       const ch = await interaction.guild.channels.fetch(updated.staffChannelId).catch(() => null);
       const msg = ch ? await ch.messages.fetch(updated.staffMessageId).catch(() => null) : null;
       if (msg) {
-        const prod = findProduct(updated.productId);
         await msg.edit({
-          embeds: [buildStaffBugCard(updated, prod)],
+          embeds: [buildPublicBugReportEmbed(updated, prod)],
           components: buildStaffBugButtons(updated.id, updated.status),
         }).catch(() => {});
       }
     }
 
     return safeReply(interaction, {
-      content: `✅ Lampiran **${file.name}** berhasil ditambahkan secara aman ke laporan \`${report.id}\`.`,
+      content: `✅ Lampiran **${file.name}** berhasil ditambahkan ke laporan \`${report.id}\`.`,
       ephemeral: true,
     });
   }
@@ -380,217 +387,140 @@ async function handleBugReportCommand(interaction) {
 
 async function handleBugReportSelect(interaction) {
   const id = interaction.customId;
+  if (!id.startsWith('bug_mine_view:')) return false;
 
-  if (id.startsWith('bug_select_prod:')) {
-    const ownerId = id.split(':')[1];
-    if (interaction.user.id !== ownerId) {
-      await safeReply(interaction, { content: 'Menu ini milik pengguna lain.', ephemeral: true });
-      return true;
-    }
-
-    const productId = interaction.values[0];
-    const product = findProduct(productId);
-    if (!product) {
-      await safeReply(interaction, { content: 'Produk tidak ditemukan.', ephemeral: true });
-      return true;
-    }
-
-    const modal = new ModalBuilder()
-      .setCustomId(`bug_modal:${product.id}`)
-      .setTitle(`Laporan Bug — ${product.name}`.slice(0, 45));
-
-    modal.addComponents(
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('bug_title')
-          .setLabel('Bug Title (Judul Singkat)')
-          .setPlaceholder('Contoh: Tombol Add to Cart tidak merespons')
-          .setStyle(TextInputStyle.Short)
-          .setMinLength(5)
-          .setMaxLength(100)
-          .setRequired(true)
-      ),
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('bug_desc')
-          .setLabel('Description (Jelaskan Masalah)')
-          .setStyle(TextInputStyle.Paragraph)
-          .setMinLength(10)
-          .setMaxLength(800)
-          .setRequired(true)
-      ),
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('bug_steps')
-          .setLabel('Steps to Reproduce (Langkah Memunculkan Bug)')
-          .setPlaceholder('1. Buka halaman menu\n2. Pilih varian\n3. Klik Add to Cart')
-          .setStyle(TextInputStyle.Paragraph)
-          .setMinLength(5)
-          .setMaxLength(800)
-          .setRequired(true)
-      ),
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('bug_expected')
-          .setLabel('Expected Result (Opsional)')
-          .setPlaceholder('Apa yang seharusnya terjadi?')
-          .setStyle(TextInputStyle.Short)
-          .setMaxLength(300)
-          .setRequired(false)
-      ),
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('bug_actual')
-          .setLabel('Actual Result (Apa yang Terjadi?)')
-          .setPlaceholder('Apa yang sebenarnya terjadi?')
-          .setStyle(TextInputStyle.Short)
-          .setMinLength(3)
-          .setMaxLength(300)
-          .setRequired(true)
-      )
-    );
-
-    await interaction.showModal(modal);
+  const ownerId = id.split(':')[1];
+  if (interaction.user.id !== ownerId) {
+    await safeReply(interaction, { content: 'Menu ini milik pengguna lain.', ephemeral: true });
     return true;
   }
-
-  if (id.startsWith('bug_mine_view:')) {
-    const ownerId = id.split(':')[1];
-    if (interaction.user.id !== ownerId) {
-      await safeReply(interaction, { content: 'Menu ini milik pengguna lain.', ephemeral: true });
-      return true;
-    }
-    const reportId = interaction.values[0];
-    const report = getBugReportById(reportId);
-    if (!report || report.userId !== interaction.user.id) {
-      await safeReply(interaction, { content: 'Laporan tidak ditemukan.', ephemeral: true });
-      return true;
-    }
-    const prod = findProduct(report.productId);
-    await safeReply(interaction, {
-      embeds: [buildUserReportDetailEmbed(report, prod)],
-      ephemeral: true,
-    });
+  const reportId = interaction.values[0];
+  const report = getBugReportById(reportId);
+  if (!report || report.userId !== interaction.user.id) {
+    await safeReply(interaction, { content: 'Laporan tidak ditemukan.', ephemeral: true });
     return true;
   }
-
-  return false;
+  const prod = findProduct(report.productId);
+  await safeReply(interaction, {
+    embeds: [buildUserReportDetailEmbed(report, prod)],
+    ephemeral: true,
+  });
+  return true;
 }
 
 async function handleBugReportModal(interaction) {
-  if (!interaction.customId.startsWith('bug_modal:')) return false;
+  if (interaction.customId !== 'bug_modal_submit') return false;
 
-  const productId = interaction.customId.split(':')[1];
-  const product = findProduct(productId);
-  if (!product) {
-    await safeReply(interaction, { content: 'Produk tidak valid.', ephemeral: true });
+  const lockKey = `bug_submit:${interaction.user.id}`;
+  if (!acquireLock(lockKey)) {
+    await safeReply(interaction, { content: 'Laporan kamu sedang diproses, tunggu sebentar.', ephemeral: true });
     return true;
   }
 
-  const title = interaction.fields.getTextInputValue('bug_title').trim();
-  const description = interaction.fields.getTextInputValue('bug_desc').trim();
-  const steps = interaction.fields.getTextInputValue('bug_steps').trim();
-  const expected = interaction.fields.getTextInputValue('bug_expected')?.trim() || '—';
-  const actual = interaction.fields.getTextInputValue('bug_actual').trim();
+  try {
+    const productInput = interaction.fields.getTextInputValue('bug_product').trim();
+    const title = interaction.fields.getTextInputValue('bug_title').trim();
+    const description = interaction.fields.getTextInputValue('bug_desc').trim();
+    const steps = interaction.fields.getTextInputValue('bug_steps').trim();
+    const expected = interaction.fields.getTextInputValue('bug_expected')?.trim() || '—';
 
-  await interaction.deferReply({ ephemeral: true });
+    // Validasi nama produk terhadap database existing
+    const product = findProduct(productInput);
+    if (!product) {
+      const available = listProducts({ includeDisabled: false }).map((p) => `\`${p.name}\``).join(', ');
+      await safeReply(interaction, {
+        content: `Produk **${productInput}** tidak ditemukan di database.\nProduk yang tersedia: ${available || '`RestoFlow`'}. Silakan klik **🐛 Report a Bug** lagi.`,
+        ephemeral: true,
+      });
+      return true;
+    }
 
-  const report = createBugReport({
-    guildId: interaction.guildId,
-    userId: interaction.user.id,
-    username: interaction.user.tag || interaction.user.username,
-    productId: product.id,
-    title,
-    description,
-    steps,
-    expected,
-    actual,
-  });
+    await interaction.deferReply({ ephemeral: true });
 
-  // Kirim ke channel privat staf 📋〢bug-report-logs
-  const settings = getGuildSettings(interaction.guildId);
-  let logChannel = settings.bugLogChannelId
-    ? await interaction.guild.channels.fetch(settings.bugLogChannelId).catch(() => null)
-    : null;
-  if (!logChannel) {
-    const ensured = await ensureHelpAndStaffChannels(interaction.guild).catch(() => null);
-    logChannel = ensured?.bugLogsChannel || null;
-  }
-
-  if (logChannel?.isTextBased()) {
-    const staffMsg = await logChannel.send({
-      embeds: [buildStaffBugCard(report, product)],
-      components: buildStaffBugButtons(report.id, report.status),
+    const report = createBugReport({
+      guildId: interaction.guildId,
+      userId: interaction.user.id,
+      username: interaction.user.tag || interaction.user.username,
+      productId: product.id,
+      title,
+      description,
+      steps,
+      expected,
+      actual: '—',
     });
-    updateBugReport(report.id, {
-      staffChannelId: logChannel.id,
-      staffMessageId: staffMsg.id,
+
+    const settings = getGuildSettings(interaction.guildId);
+    let bugChannel = settings.bugPanelChannelId
+      ? await interaction.guild.channels.fetch(settings.bugPanelChannelId).catch(() => null)
+      : null;
+    let logChannel = settings.bugLogChannelId
+      ? await interaction.guild.channels.fetch(settings.bugLogChannelId).catch(() => null)
+      : null;
+
+    if (!bugChannel || !logChannel) {
+      const ensured = await ensureHelpAndStaffChannels(interaction.guild).catch(() => null);
+      bugChannel = bugChannel || ensured?.bugReportsChannel || null;
+      logChannel = logChannel || ensured?.bugLogsChannel || null;
+    }
+
+    const patch = {};
+
+    // 1. Posting otomatis laporan ke 🐛〢bug-reports dengan tombol Report Another Bug
+    if (bugChannel?.isTextBased()) {
+      const pubMsg = await bugChannel.send({
+        embeds: [buildPublicBugReportEmbed(report, product)],
+        components: buildPublicBugReportButtons(),
+      });
+      patch.publicChannelId = bugChannel.id;
+      patch.publicMessageId = pubMsg.id;
+    }
+
+    // 2. Posting kartu kontrol status untuk staf di 📋〢bug-report-logs
+    if (logChannel?.isTextBased()) {
+      const staffMsg = await logChannel.send({
+        embeds: [buildPublicBugReportEmbed(report, product)],
+        components: buildStaffBugButtons(report.id, report.status),
+      });
+      patch.staffChannelId = logChannel.id;
+      patch.staffMessageId = staffMsg.id;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      updateBugReport(report.id, patch);
+    }
+
+    // 3. Konfirmasi privat kepada pengguna
+    const confirmEmbed = new EmbedBuilder()
+      .setColor('#22c55e')
+      .setTitle('✅ Laporan Bug Berhasil Dikirim')
+      .setDescription(
+        [
+          `**Report ID:** \`${report.id}\``,
+          `**Product:** ${product.name}`,
+          `**Status:** 🔴 Open`,
+          '',
+          bugChannel ? `Laporan kamu sudah tampil otomatis di <#${bugChannel.id}>.` : 'Laporan kamu sudah tersimpan.',
+          `*Ingin menambah screenshot? Gunakan \`/bugreport attach report_id:${report.id} screenshot:[file]\`.*`,
+        ].join('\n')
+      )
+      .setFooter({ text: `DapCode Assistant • ${report.id}` });
+
+    await safeReply(interaction, {
+      embeds: [confirmEmbed],
+      components: buildPublicBugReportButtons(),
+      ephemeral: true,
     });
+    return true;
+  } finally {
+    releaseLock(lockKey);
   }
-
-  // Konfirmasi privat ke pelapor
-  const confirmEmbed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle('✅ Bug Report Submitted')
-    .setDescription(
-      [
-        `**Report ID:** \`${report.id}\``,
-        `**Product:** ${product.name}`,
-        `**Status:** 🔴 Open`,
-        '',
-        'Terima kasih telah melaporkan masalah ini.',
-        'Tim DapWave akan memeriksa laporan Anda.',
-        '',
-        `*Ingin melampirkan screenshot? Gunakan \`/bugreport attach report_id:${report.id} screenshot:[file]\`.*`,
-      ].join('\n')
-    )
-    .setFooter({ text: 'DapCode Assistant' })
-    .setTimestamp();
-
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`bug_view_report:${report.id}`)
-      .setLabel('📋 View Report')
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId('bug_panel_report')
-      .setLabel('🐛 Report Another Bug')
-      .setStyle(ButtonStyle.Danger)
-  );
-
-  await safeReply(interaction, { embeds: [confirmEmbed], components: [row], ephemeral: true });
-  return true;
 }
 
 async function handleBugReportButtons(interaction) {
   const id = interaction.customId;
 
   if (id === 'bug_panel_report') {
-    await openBugProductSelector(interaction);
-    return true;
-  }
-  if (id === 'bug_panel_mine') {
-    await sendMyBugReports(interaction);
-    return true;
-  }
-  if (id === 'bug_panel_guide') {
-    await sendReportingGuide(interaction);
-    return true;
-  }
-
-  if (id.startsWith('bug_view_report:')) {
-    const reportId = id.split(':')[1];
-    const report = getBugReportById(reportId);
-    if (!report) {
-      await safeReply(interaction, { content: 'Laporan tidak ditemukan.', ephemeral: true });
-      return true;
-    }
-    if (report.userId !== interaction.user.id && !isStaffOrAdmin(interaction.member)) {
-      await safeReply(interaction, { content: 'Kamu tidak memiliki akses ke laporan ini.', ephemeral: true });
-      return true;
-    }
-    const prod = findProduct(report.productId);
-    await safeReply(interaction, { embeds: [buildUserReportDetailEmbed(report, prod)], ephemeral: true });
+    await openBugModalDirect(interaction);
     return true;
   }
 
@@ -608,12 +538,13 @@ async function handleBugReportButtons(interaction) {
     const historyLines = (report.statusHistory || []).map(
       (h) => `• **${h.status}** oleh <@${h.by}> (<t:${Math.floor(new Date(h.at).getTime() / 1000)}:R>)`
     );
+    const meta = getStatusMeta(report.status);
     const detailEmbed = new EmbedBuilder()
-      .setColor(getStatusMeta(report.status).color)
-      .setTitle(`🔍 Riwayat & Detail — ${report.id}`)
+      .setColor(meta.color)
+      .setTitle(`🔍 Riwayat Status — ${report.id}`)
       .addFields(
         { name: 'Pelapor', value: `${report.username} (\`${report.userId}\`)`, inline: true },
-        { name: 'Status Saat Ini', value: getStatusMeta(report.status).label, inline: true },
+        { name: 'Status Saat Ini', value: `${meta.icon} ${meta.label}`, inline: true },
         { name: 'Riwayat Status', value: historyLines.join('\n') || '—' }
       )
       .setFooter({ text: 'DapCode Assistant • Staff View' });
@@ -625,11 +556,12 @@ async function handleBugReportButtons(interaction) {
   if (id.startsWith('bug_staff_status:')) {
     if (!isStaffOrAdmin(interaction.member)) {
       await safeReply(interaction, {
-        content: 'Hanya staf berwenang yang dapat mengubah status laporan bug.',
+        content: 'Hanya Founder/Admin atau staf berwenang yang dapat mengubah status laporan.',
         ephemeral: true,
       });
       return true;
     }
+
     const [, newStatus, reportId] = id.split(':');
     const updated = updateBugReport(
       reportId,
@@ -650,8 +582,22 @@ async function handleBugReportButtons(interaction) {
     });
 
     const prod = findProduct(updated.productId);
+
+    // Edit embed laporan di channel publik 🐛〢bug-reports (tanpa membuat pesan baru)
+    if (updated.publicChannelId && updated.publicMessageId) {
+      const pubCh = await interaction.guild.channels.fetch(updated.publicChannelId).catch(() => null);
+      const pubMsg = pubCh ? await pubCh.messages.fetch(updated.publicMessageId).catch(() => null) : null;
+      if (pubMsg) {
+        await pubMsg.edit({
+          embeds: [buildPublicBugReportEmbed(updated, prod)],
+          components: buildPublicBugReportButtons(),
+        }).catch(() => {});
+      }
+    }
+
+    // Edit embed kartu staf di 📋〢bug-report-logs
     await interaction.update({
-      embeds: [buildStaffBugCard(updated, prod)],
+      embeds: [buildPublicBugReportEmbed(updated, prod)],
       components: buildStaffBugButtons(updated.id, updated.status),
     });
     return true;
