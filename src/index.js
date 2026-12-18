@@ -82,6 +82,11 @@ const {
   handleSetupCounter,
   updateServerCounters,
 } = require('./features/dapcode/extras');
+const {
+  handleSetupModLogs,
+  handleTestModLogs,
+  registerModLogListeners,
+} = require('./features/dapcode/modlogs');
 const { getGuildConfig } = require('./configStore');
 
 const token = process.env.DISCORD_TOKEN;
@@ -96,8 +101,12 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildModeration,
   ],
 });
+
+registerModLogListeners(client);
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`[Bot] Online sebagai ${readyClient.user.tag}`);
@@ -299,6 +308,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'setup-counter':
         await handleSetupCounter(interaction);
+        break;
+      case 'setup-modlogs':
+        await handleSetupModLogs(interaction);
+        break;
+      case 'test-modlogs':
+        await handleTestModLogs(interaction);
         break;
       default:
         break;

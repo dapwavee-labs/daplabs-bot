@@ -544,6 +544,21 @@ const commandBuilders = [
     .setDescription('[Admin] Aktifkan atau matikan Live Server Counter (Members & Boosts)')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
     .addBooleanOption((o) => o.setName('aktif').setDescription('true = Aktifkan, false = Matikan').setRequired(true)),
+
+  // === MOD LOGS ===
+  new SlashCommandBuilder()
+    .setName('setup-modlogs')
+    .setDescription('[Admin] Atur channel Mod Logs (join, leave, role, ban, pesan, channel)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) =>
+      o.setName('channel').setDescription('Channel tempat Mod Logs dikirim').addChannelTypes(ChannelType.GuildText).setRequired(true)
+    )
+    .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan Mod Logs (default: true)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('test-modlogs')
+    .setDescription('[Admin] Kirim contoh Mod Log ke channel yang sudah diatur')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {
