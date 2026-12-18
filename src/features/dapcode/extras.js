@@ -505,6 +505,68 @@ async function handleSetupCounter(interaction) {
   });
 }
 
+// ==========================================
+// 6. AUTO-ROLE MEMBER BARU (/setup-autorole)
+// ==========================================
+async function handleSetupAutoRole(interaction) {
+  const role = interaction.options.getRole('role');
+  const aktif = interaction.options.getBoolean('aktif');
+  const current = getGuildSettings(interaction.guildId);
+
+  if (!role && aktif === null) {
+    return safeReply(interaction, {
+      content: current.autoRoleId
+        ? `Auto-Role saat ini: <@&${current.autoRoleId}> (**${current.autoRoleEnabled !== false ? 'Aktif' : 'Nonaktif'}**).`
+        : 'Auto-Role belum diatur. Pilih `role` di `/setup-autorole` untuk mengaktifkannya.',
+      ephemeral: true,
+    });
+  }
+
+  const botMember = await interaction.guild.members.fetchMe();
+  if (role && role.position >= botMember.roles.highest.position) {
+    return safeReply(interaction, {
+      content: `Role **${role.name}** posisinya lebih tinggi atau sejajar dengan role bot. Naikkan posisi role bot di *Server Settings → Roles* dulu ya.`,
+      ephemeral: true,
+    });
+  }
+
+  const nextRoleId = role ? role.id : current.autoRoleId;
+  const nextEnabled = aktif !== null ? aktif : true;
+
+  updateGuildSettings(interaction.guildId, {
+    autoRoleId: nextRoleId,
+    autoRoleEnabled: nextEnabled,
+  });
+
+  addAuditLog({
+    guildId: interaction.guildId,
+    action: 'SETUP_AUTOROLE',
+    actorId: interaction.user.id,
+    targetId: nextRoleId || 'none',
+    details: `enabled=${nextEnabled}`,
+  });
+
+  const embed = new EmbedBuilder()
+    .setColor('#22c55e')
+    .setTitle('🎭 Auto-Role Member Baru Disimpan')
+    .addFields(
+      { name: 'Role Otomatis', value: nextRoleId ? `<@&${nextRoleId}>` : 'Belum diatur', inline: true },
+      { name: 'Status', value: nextEnabled ? 'Aktif' : 'Nonaktif', inline: true }
+    )
+    .setFooter({ text: 'Setiap member baru yang bergabung akan otomatis mendapat role ini.' });
+
+  await safeReply(interaction, { embeds: [embed], ephemeral: true });
+}
+
+async function applyAutoRole(member) {
+  if (member.user.bot) return;
+  const settings = getGuildSettings(member.guild.id);
+  if (!settings.autoRoleId || settings.autoRoleEnabled === false) return;
+  await member.roles.add(settings.autoRoleId, 'Auto-Role member baru').catch((err) => {
+    console.error('[AutoRole] Gagal pasang auto-role:', err.message);
+  });
+}
+
 module.exports = {
   handleFaqPanel,
   handleFaqSelect,
@@ -517,4 +579,6 @@ module.exports = {
   startGiveawayScheduler,
   handleSetupCounter,
   updateServerCounters,
+  handleSetupAutoRole,
+  applyAutoRole,
 };

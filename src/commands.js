@@ -559,6 +559,14 @@ const commandBuilders = [
     .setName('test-modlogs')
     .setDescription('[Admin] Kirim contoh Mod Log ke channel yang sudah diatur')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+
+  // === AUTO-ROLE ===
+  new SlashCommandBuilder()
+    .setName('setup-autorole')
+    .setDescription('[Admin] Atur role yang otomatis diberikan saat member baru masuk')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addRoleOption((o) => o.setName('role').setDescription('Role otomatis untuk member baru').setRequired(false))
+    .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan atau matikan Auto-Role (default: true)').setRequired(false)),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {

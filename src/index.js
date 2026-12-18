@@ -81,6 +81,8 @@ const {
   startGiveawayScheduler,
   handleSetupCounter,
   updateServerCounters,
+  handleSetupAutoRole,
+  applyAutoRole,
 } = require('./features/dapcode/extras');
 const {
   handleSetupModLogs,
@@ -121,9 +123,10 @@ client.once(Events.ClientReady, async (readyClient) => {
   startGiveawayScheduler(readyClient);
 });
 
-// Auto Welcome Card & Live Counter saat member baru bergabung
+// Auto Welcome Card, Auto-Role & Live Counter saat member baru bergabung
 client.on(Events.GuildMemberAdd, async (member) => {
   try {
+    applyAutoRole(member).catch(() => {});
     updateServerCounters(member.guild).catch(() => {});
     const cfg = getGuildConfig(member.guild.id).welcome;
     if (!cfg.enabled || !cfg.channelId) return;
@@ -314,6 +317,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'test-modlogs':
         await handleTestModLogs(interaction);
+        break;
+      case 'setup-autorole':
+        await handleSetupAutoRole(interaction);
         break;
       default:
         break;
