@@ -11,6 +11,9 @@ const {
 const {
   handleSetupPermissions,
   handlePermissionModalSubmit,
+  handleRolePermission,
+  handleChannelPermission,
+  handleServerLockdown,
 } = require('./features/permissions');
 const {
   broadcastBeliscOrder,
@@ -84,6 +87,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'setup-permissions':
         await handleSetupPermissions(interaction);
+        break;
+      case 'role-permission':
+        await handleRolePermission(interaction);
+        break;
+      case 'channel-permission':
+        await handleChannelPermission(interaction);
+        break;
+      case 'server-lockdown':
+        await handleServerLockdown(interaction);
         break;
       case 'setup-belisc':
         await handleSetupBelisc(interaction);

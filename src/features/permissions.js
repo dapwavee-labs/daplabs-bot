@@ -229,7 +229,242 @@ async function handlePermissionModalSubmit(interaction) {
   return true;
 }
 
+const ROLE_PRESETS = {
+  admin: {
+    label: 'Admin',
+    permissions: [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.ManageGuild,
+      PermissionFlagsBits.ManageChannels,
+      PermissionFlagsBits.ManageRoles,
+      PermissionFlagsBits.KickMembers,
+      PermissionFlagsBits.BanMembers,
+      PermissionFlagsBits.ModerateMembers,
+      PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ManageThreads,
+      PermissionFlagsBits.ViewAuditLog,
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.ReadMessageHistory,
+      PermissionFlagsBits.EmbedLinks,
+      PermissionFlagsBits.AttachFiles,
+      PermissionFlagsBits.AddReactions,
+      PermissionFlagsBits.Connect,
+      PermissionFlagsBits.Speak,
+      PermissionFlagsBits.MuteMembers,
+      PermissionFlagsBits.MoveMembers,
+    ],
+  },
+  moderator: {
+    label: 'Moderator / Staff',
+    permissions: [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.KickMembers,
+      PermissionFlagsBits.ModerateMembers,
+      PermissionFlagsBits.ManageMessages,
+      PermissionFlagsBits.ManageThreads,
+      PermissionFlagsBits.ViewAuditLog,
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.ReadMessageHistory,
+      PermissionFlagsBits.EmbedLinks,
+      PermissionFlagsBits.AttachFiles,
+      PermissionFlagsBits.AddReactions,
+      PermissionFlagsBits.Connect,
+      PermissionFlagsBits.Speak,
+      PermissionFlagsBits.MuteMembers,
+    ],
+  },
+  vip: {
+    label: 'Customer / VIP',
+    permissions: [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.ReadMessageHistory,
+      PermissionFlagsBits.EmbedLinks,
+      PermissionFlagsBits.AttachFiles,
+      PermissionFlagsBits.UseExternalEmojis,
+      PermissionFlagsBits.AddReactions,
+      PermissionFlagsBits.ChangeNickname,
+      PermissionFlagsBits.Connect,
+      PermissionFlagsBits.Speak,
+      PermissionFlagsBits.Stream,
+    ],
+  },
+  member: {
+    label: 'Member Biasa',
+    permissions: [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.ReadMessageHistory,
+      PermissionFlagsBits.AddReactions,
+      PermissionFlagsBits.Connect,
+      PermissionFlagsBits.Speak,
+    ],
+  },
+  readonly: {
+    label: 'Read-Only',
+    permissions: [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.ReadMessageHistory,
+      PermissionFlagsBits.AddReactions,
+    ],
+  },
+};
+
+async function handleRolePermission(interaction) {
+  const role = interaction.options.getRole('role', true);
+  const presetKey = interaction.options.getString('preset', true);
+
+  if (presetKey === 'check') {
+    const perms = role.permissions.toArray();
+    const embed = new EmbedBuilder()
+      .setColor(role.hexColor !== '#000000' ? role.hexColor : '#38bdf8')
+      .setTitle(`Permission Role: ${role.name}`)
+      .setDescription(
+        perms.length > 0
+          ? perms.map((p) => `\`${p}\``).join(', ')
+          : 'Role ini tidak memiliki permission aktif.'
+      )
+      .setFooter({ text: `Total ${perms.length} permission aktif` });
+
+    return interaction.reply({ embeds: [embed], ephemeral: true });
+  }
+
+  const botMember = await interaction.guild.members.fetchMe();
+  if (!botMember.permissions.has(PermissionFlagsBits.ManageRoles)) {
+    return interaction.reply({
+      content: 'Bot belum punya izin **Manage Roles** di server ini.',
+      ephemeral: true,
+    });
+  }
+
+  if (role.position >= botMember.roles.highest.position) {
+    return interaction.reply({
+      content: `Role **${role.name}** posisinya lebih tinggi atau sejajar dengan role bot. Naikkan posisi role **DapLabs** di *Server Settings → Roles* dulu ya.`,
+      ephemeral: true,
+    });
+  }
+
+  const preset = ROLE_PRESETS[presetKey];
+  await role.setPermissions(preset.permissions, `Diatur via /role-permission oleh ${interaction.user.tag}`);
+
+  const embed = new EmbedBuilder()
+    .setColor('#22c55e')
+    .setTitle('Permission Role Berhasil Diperbarui')
+    .addFields(
+      { name: 'Role', value: `<@&${role.id}>`, inline: true },
+      { name: 'Preset', value: preset.label, inline: true },
+      { name: 'Jumlah Izin', value: `${preset.permissions.length} permission`, inline: true }
+    );
+
+  await interaction.reply({ embeds: [embed], ephemeral: true });
+}
+
+async function handleChannelPermission(interaction) {
+  const channel = interaction.options.getChannel('channel', true);
+  const role = interaction.options.getRole('role', true);
+  const akses = interaction.options.getString('akses', true);
+
+  const botMember = await interaction.guild.members.fetchMe();
+  if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+    return interaction.reply({
+      content: 'Bot belum punya izin **Manage Channels** di server ini.',
+      ephemeral: true,
+    });
+  }
+
+  const overwrites = {
+    full: {
+      ViewChannel: true,
+      SendMessages: true,
+      ReadMessageHistory: true,
+      ManageMessages: true,
+      EmbedLinks: true,
+      AttachFiles: true,
+      Connect: true,
+      Speak: true,
+    },
+    chat: {
+      ViewChannel: true,
+      SendMessages: true,
+      ReadMessageHistory: true,
+      ManageMessages: null,
+      Connect: true,
+      Speak: true,
+    },
+    readonly: {
+      ViewChannel: true,
+      ReadMessageHistory: true,
+      SendMessages: false,
+      AddReactions: true,
+      Connect: true,
+      Speak: false,
+    },
+    hidden: {
+      ViewChannel: false,
+    },
+  };
+
+  await channel.permissionOverwrites.edit(role.id, overwrites[akses]);
+
+  const labels = {
+    full: 'Full Access',
+    chat: 'Bisa Chat',
+    readonly: 'Read-Only',
+    hidden: 'Private / Sembunyikan',
+  };
+
+  const embed = new EmbedBuilder()
+    .setColor('#22c55e')
+    .setTitle('Permission Channel Berhasil Diatur')
+    .addFields(
+      { name: 'Channel', value: `<#${channel.id}>`, inline: true },
+      { name: 'Role', value: `<@&${role.id}>`, inline: true },
+      { name: 'Akses', value: labels[akses], inline: true }
+    );
+
+  await interaction.reply({ embeds: [embed], ephemeral: true });
+}
+
+async function handleServerLockdown(interaction) {
+  const aktif = interaction.options.getBoolean('aktif', true);
+  await interaction.deferReply({ ephemeral: true });
+
+  const botMember = await interaction.guild.members.fetchMe();
+  if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+    return interaction.editReply('Bot belum punya izin **Manage Channels** di server ini.');
+  }
+
+  const everyoneId = interaction.guild.roles.everyone.id;
+  const channels = await interaction.guild.channels.fetch();
+  let count = 0;
+
+  for (const [, channel] of channels) {
+    if (!channel || channel.type !== ChannelType.GuildText) continue;
+    const perms = channel.permissionsFor(everyoneId);
+    if (!perms || !perms.has(PermissionFlagsBits.ViewChannel)) continue;
+
+    await channel.permissionOverwrites.edit(everyoneId, {
+      SendMessages: aktif ? false : null,
+    });
+    count += 1;
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(aktif ? '#ef4444' : '#22c55e')
+    .setTitle(aktif ? 'Server Lockdown AKTIF' : 'Server Lockdown DIBUKA')
+    .setDescription(
+      aktif
+        ? `Akses kirim pesan \`@everyone\` dikunci di **${count}** channel teks publik.`
+        : `Akses kirim pesan \`@everyone\` dibuka kembali di **${count}** channel teks publik.`
+    );
+
+  await interaction.editReply({ embeds: [embed] });
+}
+
 module.exports = {
   handleSetupPermissions,
   handlePermissionModalSubmit,
+  handleRolePermission,
+  handleChannelPermission,
+  handleServerLockdown,
 };

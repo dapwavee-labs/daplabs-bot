@@ -121,6 +121,80 @@ const commandBuilders = [
     .setName('belisc-test')
     .setDescription('Simulasi notifikasi orderan baru dari Belisc')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+
+  // 8. Atur permission Role di level server
+  new SlashCommandBuilder()
+    .setName('role-permission')
+    .setDescription('Atur atau cek permission sebuah Role di server')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addRoleOption((opt) =>
+      opt
+        .setName('role')
+        .setDescription('Role yang mau diatur atau dicek')
+        .setRequired(true)
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName('preset')
+        .setDescription('Pilih preset permission role')
+        .setRequired(true)
+        .addChoices(
+          { name: 'Admin (Manage Server, Channels, Roles, Kick/Ban)', value: 'admin' },
+          { name: 'Moderator / Staff (Timeout, Kick, Manage Messages)', value: 'moderator' },
+          { name: 'Customer / VIP (Chat, Attach Files, Embed, Emoji)', value: 'vip' },
+          { name: 'Member Biasa (Chat normal, Reaksi, Voice)', value: 'member' },
+          { name: 'Read-Only (Cuma baca, tidak bisa chat/voice)', value: 'readonly' },
+          { name: 'Cek Permission Role Saat Ini', value: 'check' }
+        )
+    ),
+
+  // 9. Atur permission Role di channel tertentu
+  new SlashCommandBuilder()
+    .setName('channel-permission')
+    .setDescription('Atur akses Role tertentu di satu channel spesifik')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addChannelOption((opt) =>
+      opt
+        .setName('channel')
+        .setDescription('Channel yang mau diatur')
+        .addChannelTypes(
+          ChannelType.GuildText,
+          ChannelType.GuildAnnouncement,
+          ChannelType.GuildVoice,
+          ChannelType.GuildCategory
+        )
+        .setRequired(true)
+    )
+    .addRoleOption((opt) =>
+      opt
+        .setName('role')
+        .setDescription('Role yang mau diatur aksesnya')
+        .setRequired(true)
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName('akses')
+        .setDescription('Tingkat akses role di channel ini')
+        .setRequired(true)
+        .addChoices(
+          { name: 'Full Access (Lihat, Chat, Kelola Pesan)', value: 'full' },
+          { name: 'Bisa Chat (Lihat & Kirim Pesan)', value: 'chat' },
+          { name: 'Read-Only (Cuma Baca, Tidak Bisa Chat)', value: 'readonly' },
+          { name: 'Private / Sembunyikan (Tidak Bisa Lihat)', value: 'hidden' }
+        )
+    ),
+
+  // 10. Server Lockdown 1 klik
+  new SlashCommandBuilder()
+    .setName('server-lockdown')
+    .setDescription('Kunci atau buka akses chat @everyone di semua channel teks publik')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addBooleanOption((opt) =>
+      opt
+        .setName('aktif')
+        .setDescription('true = Kunci server, false = Buka kembali')
+        .setRequired(true)
+    ),
 ];
 
 async function registerCommands(token, clientId) {
