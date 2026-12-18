@@ -46,7 +46,6 @@ const HELP_SECTIONS = {
       { name: '/bugreport', value: 'Laporkan bug produk secara privat ke tim staf (dapat Report ID).' },
       { name: '/suggest', value: 'Kirim saran fitur/produk ke channel suggestions (dengan tombol Upvote).' },
       { name: '/feedback', value: 'Kirim rating (1–5) & ulasan untuk produk yang kamu miliki.' },
-      { name: '/belisc-orders', value: 'Lihat daftar orderan terbaru yang tercatat di server.' },
     ],
   },
   admin: {

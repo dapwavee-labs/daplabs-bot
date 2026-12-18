@@ -15,13 +15,6 @@ const {
   handleChannelPermission,
   handleServerLockdown,
 } = require('./features/permissions');
-const {
-  broadcastBeliscOrder,
-  handleSetupBelisc,
-  handleBeliscOrders,
-  handleBeliscTest,
-  startBeliscPolling,
-} = require('./features/belisc');
 const { handleHelp, handleHelpButton } = require('./features/dapcode/help');
 const {
   handleProducts,
@@ -99,8 +92,6 @@ client.once(Events.ClientReady, async (readyClient) => {
   } catch (err) {
     console.error('[Commands] Gagal mendaftarkan slash command:', err);
   }
-
-  startBeliscPolling(readyClient);
 });
 
 // Auto Welcome Card saat member baru bergabung
@@ -200,15 +191,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
       case 'server-lockdown':
         await handleServerLockdown(interaction);
         break;
-      case 'setup-belisc':
-        await handleSetupBelisc(interaction);
-        break;
-      case 'belisc-orders':
-        await handleBeliscOrders(interaction);
-        break;
-      case 'belisc-test':
-        await handleBeliscTest(interaction);
-        break;
       case 'help':
         await handleHelp(interaction);
         break;
@@ -281,10 +263,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
-// Jalankan HTTP Server (Health check 24/7 + Webhook Belisc & Tako.id)
+// Jalankan HTTP Server (Health check 24/7 + Webhook Tako.id)
 startHttpServer({
   client,
-  onBeliscOrder: (payload) => broadcastBeliscOrder(client, payload),
   onTakoDonation: (payload) => broadcastTakoDonation(client, payload),
 });
 

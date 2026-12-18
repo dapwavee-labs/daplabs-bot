@@ -78,51 +78,7 @@ const commandBuilders = [
         .setRequired(false)
     ),
 
-  // 5. Setup Integrasi Belisc
-  new SlashCommandBuilder()
-    .setName('setup-belisc')
-    .setDescription('Atur channel notifikasi orderan terbaru dari website Belisc')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-    .addChannelOption((opt) =>
-      opt
-        .setName('channel')
-        .setDescription('Channel tempat notifikasi orderan Belisc muncul')
-        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
-        .setRequired(true)
-    )
-    .addRoleOption((opt) =>
-      opt
-        .setName('mention_role')
-        .setDescription('Role yang di-tag setiap ada orderan baru (opsional)')
-        .setRequired(false)
-    )
-    .addBooleanOption((opt) =>
-      opt
-        .setName('aktif')
-        .setDescription('Aktifkan notifikasi Belisc (default: true)')
-        .setRequired(false)
-    ),
-
-  // 6. Lihat orderan terbaru Belisc
-  new SlashCommandBuilder()
-    .setName('belisc-orders')
-    .setDescription('Lihat daftar orderan terbaru dari website Belisc')
-    .addIntegerOption((opt) =>
-      opt
-        .setName('jumlah')
-        .setDescription('Jumlah orderan yang ditampilkan (1-10, default 5)')
-        .setMinValue(1)
-        .setMaxValue(10)
-        .setRequired(false)
-    ),
-
-  // 7. Test kirim orderan Belisc
-  new SlashCommandBuilder()
-    .setName('belisc-test')
-    .setDescription('Simulasi notifikasi orderan baru dari Belisc')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
-
-  // 8. Atur permission Role di level server
+  // 5. Atur permission Role di level server
   new SlashCommandBuilder()
     .setName('role-permission')
     .setDescription('Atur atau cek permission sebuah Role di server')
