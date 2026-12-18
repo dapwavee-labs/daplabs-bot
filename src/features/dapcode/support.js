@@ -15,20 +15,81 @@ const {
   getUserOwnerships,
   hasOwnership,
   getGuildSettings,
+  updateGuildSettings,
   createTicket,
   getTicketById,
   getUserOpenTickets,
+  listUserTickets,
   updateTicket,
-  createBugReport,
   addAuditLog,
 } = require('../../dapcodeStore');
 const { checkRateLimit, safeReply } = require('../../utils/rateLimiter');
 const { isStaffOrAdmin } = require('./help');
+const { ensureHelpAndStaffChannels } = require('./channels');
 
 const MAX_OPEN_TICKETS_PER_USER = 2;
 
-// === 8. /support ===
-async function handleSupport(interaction) {
+function buildSupportPanelEmbed() {
+  return new EmbedBuilder()
+    .setColor('#22c55e')
+    .setTitle('🎫 DapCode Support Center')
+    .setDescription(
+      [
+        'Butuh bantuan terkait produk atau pembelian DapCode?',
+        '',
+        'Pilih kategori bantuan dan buat tiket privat agar tim kami dapat membantu.',
+        '',
+        '**Kategori bantuan:**',
+        '• General Support',
+        '• Purchase Verification',
+        '• Product Support',
+        '• Bug Report',
+        '',
+        '**Instruksi:**',
+        '1. Pilih kategori bantuan.',
+        '2. Jelaskan masalah secara lengkap.',
+        '3. Tunggu tanggapan staf.',
+        '4. Jangan membuat tiket berulang untuk masalah yang sama.',
+        '5. Jangan membagikan password, token, atau informasi pembayaran sensitif.',
+      ].join('\n')
+    )
+    .setFooter({ text: 'DapCode Assistant • Support Center' });
+}
+
+function buildSupportPanelButtons() {
+  return [
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('sup_panel_create')
+        .setLabel('🎫 Create Ticket')
+        .setStyle(ButtonStyle.Success),
+      new ButtonBuilder()
+        .setCustomId('sup_panel_mine')
+        .setLabel('📋 My Tickets')
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('sup_panel_guide')
+        .setLabel('❓ Support Guide')
+        .setStyle(ButtonStyle.Primary)
+    ),
+  ];
+}
+
+async function logTicketEvent(guild, embed) {
+  const settings = getGuildSettings(guild.id);
+  let logCh = settings.ticketLogChannelId
+    ? await guild.channels.fetch(settings.ticketLogChannelId).catch(() => null)
+    : null;
+  if (!logCh) {
+    const ensured = await ensureHelpAndStaffChannels(guild).catch(() => null);
+    logCh = ensured?.ticketLogsChannel || null;
+  }
+  if (logCh?.isTextBased()) {
+    await logCh.send({ embeds: [embed] }).catch(() => {});
+  }
+}
+
+async function openSupportCategoryMenu(interaction) {
   const rl = checkRateLimit(interaction.user.id, 'support', 10000);
   if (!rl.allowed) {
     return safeReply(interaction, {
@@ -58,7 +119,7 @@ async function handleSupport(interaction) {
 
   const embed = new EmbedBuilder()
     .setColor('#38bdf8')
-    .setTitle('Pusat Bantuan DapCode Assistant')
+    .setTitle('🎫 Pilih Kategori Bantuan')
     .setDescription('Pilih kategori bantuan di bawah ini untuk membuat tiket privat bersama staf.');
 
   await safeReply(interaction, {
@@ -66,6 +127,120 @@ async function handleSupport(interaction) {
     components: [new ActionRowBuilder().addComponents(select)],
     ephemeral: true,
   });
+}
+
+async function sendMyTickets(interaction) {
+  const tickets = listUserTickets(interaction.guildId, interaction.user.id);
+  if (tickets.length === 0) {
+    const empty = new EmbedBuilder()
+      .setColor('#64748b')
+      .setTitle('📋 Tiket Saya')
+      .setDescription('Kamu belum pernah membuat tiket bantuan.\n\nKlik tombol di bawah jika membutuhkan bantuan tim DapCode.')
+      .setFooter({ text: 'DapCode Assistant' });
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('sup_panel_create')
+        .setLabel('🎫 Create Ticket')
+        .setStyle(ButtonStyle.Success)
+    );
+    return safeReply(interaction, { embeds: [empty], components: [row], ephemeral: true });
+  }
+
+  const lines = tickets.slice(0, 15).map((t) => {
+    const icon = t.status === 'Open' ? '🟢' : t.status === 'Claimed' ? '🟡' : '⚫';
+    const ts = Math.floor(new Date(t.createdAt).getTime() / 1000);
+    return `• **${t.id}** (<#${t.channelId}>) — ${icon} **${t.status}**\n  Kategori: ${t.category} • *${t.subject}* • <t:${ts}:d>`;
+  });
+
+  const embed = new EmbedBuilder()
+    .setColor('#38bdf8')
+    .setTitle(`📋 Tiket Saya (${tickets.length})`)
+    .setDescription(lines.join('\n\n').slice(0, 3900))
+    .setFooter({ text: 'Hanya menampilkan tiket milik kamu • DapCode Assistant' });
+
+  await safeReply(interaction, { embeds: [embed], ephemeral: true });
+}
+
+async function sendSupportGuide(interaction) {
+  const embed = new EmbedBuilder()
+    .setColor('#38bdf8')
+    .setTitle('❓ Panduan Support DapCode')
+    .setDescription(
+      [
+        '1. Klik tombol **🎫 Create Ticket** di channel `🎫〢open-ticket` atau jalankan `/support create`.',
+        '2. Pilih kategori bantuan yang sesuai.',
+        '3. Jika memilih **Product Support**, pilih produk yang sudah kamu miliki.',
+        '4. Isi **Subject** dan **Description** dengan jelas.',
+        '5. Channel tiket privat akan dibuat otomatis (hanya kamu dan staf yang bisa melihatnya).',
+        '6. Setelah masalah selesai, klik **🔒 Close Ticket**.',
+      ].join('\n')
+    )
+    .setFooter({ text: 'DapCode Assistant • Jangan bagikan password, token, atau data sensitif' });
+
+  await safeReply(interaction, { embeds: [embed], ephemeral: true });
+}
+
+// === Slash Command Handler: /support ===
+async function handleSupportCommand(interaction) {
+  const sub = interaction.options.getSubcommand(true);
+
+  if (sub === 'create') {
+    return openSupportCategoryMenu(interaction);
+  }
+
+  if (sub === 'mine') {
+    return sendMyTickets(interaction);
+  }
+
+  if (sub === 'panel') {
+    if (!isStaffOrAdmin(interaction.member)) {
+      return safeReply(interaction, {
+        content: 'Command `/support panel` hanya dapat dijalankan oleh Founder atau Admin.',
+        ephemeral: true,
+      });
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+    const { openTicketChannel } = await ensureHelpAndStaffChannels(interaction.guild);
+    const settings = getGuildSettings(interaction.guildId);
+
+    let panelMsg = null;
+    if (settings.supportPanelMessageId) {
+      panelMsg = await openTicketChannel.messages.fetch(settings.supportPanelMessageId).catch(() => null);
+    }
+
+    if (panelMsg) {
+      await panelMsg.edit({
+        embeds: [buildSupportPanelEmbed()],
+        components: buildSupportPanelButtons(),
+      });
+      return safeReply(interaction, {
+        content: `✅ Panel **DapCode Support Center** di <#${openTicketChannel.id}> berhasil diperbarui (tanpa duplikat).`,
+        ephemeral: true,
+      });
+    }
+
+    const created = await openTicketChannel.send({
+      embeds: [buildSupportPanelEmbed()],
+      components: buildSupportPanelButtons(),
+    });
+    updateGuildSettings(interaction.guildId, {
+      supportPanelChannelId: openTicketChannel.id,
+      supportPanelMessageId: created.id,
+    });
+    addAuditLog({
+      guildId: interaction.guildId,
+      action: 'SUPPORT_PANEL_DEPLOY',
+      actorId: interaction.user.id,
+      targetId: openTicketChannel.id,
+    });
+
+    return safeReply(interaction, {
+      content: `✅ Panel **DapCode Support Center** berhasil dikirim ke <#${openTicketChannel.id}>!`,
+      ephemeral: true,
+    });
+  }
 }
 
 function buildSupportModal(category, productId = 'none') {
@@ -193,6 +368,7 @@ async function handleSupportModal(interaction) {
     guildId: interaction.guildId,
     channelId: channel.id,
     userId: interaction.user.id,
+    username: interaction.user.tag || interaction.user.username,
     category,
     productId,
     subject,
@@ -202,30 +378,59 @@ async function handleSupportModal(interaction) {
   const prod = productId ? findProduct(productId) : null;
   const ticketEmbed = new EmbedBuilder()
     .setColor('#22c55e')
-    .setTitle(`Tiket Bantuan — ${ticket.id}`)
+    .setTitle(`🎫 Ticket #${ticket.id}`)
     .addFields(
-      { name: 'Pembuat Tiket', value: `<@${interaction.user.id}> (\`${interaction.user.id}\`)`, inline: true },
-      { name: 'Kategori', value: category, inline: true },
-      { name: 'Status', value: '**Open**', inline: true },
-      ...(prod ? [{ name: 'Produk', value: prod.name, inline: true }] : []),
+      { name: 'Created By', value: `${interaction.user.username} (<@${interaction.user.id}>)`, inline: true },
+      { name: 'Category', value: category, inline: true },
+      { name: 'Status', value: '🟢 Open', inline: true },
+      ...(prod ? [{ name: 'Product', value: prod.name, inline: true }] : []),
       { name: 'Subject', value: subject, inline: false },
-      { name: 'Deskripsi', value: description, inline: false }
+      { name: 'Description', value: description, inline: false }
     )
-    .setFooter({ text: 'Hanya pembuat tiket dan staf berwenang yang dapat melihat channel ini.' })
+    .setFooter({ text: 'DapCode Assistant • Hanya pembuat tiket & staf berwenang yang dapat melihat ini' })
     .setTimestamp();
 
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`tkt_claim:${ticket.id}`).setLabel('Claim Ticket').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId(`tkt_close:${ticket.id}`).setLabel('Close Ticket').setStyle(ButtonStyle.Danger)
+    new ButtonBuilder().setCustomId(`tkt_claim:${ticket.id}`).setLabel('🙋 Claim Ticket').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`tkt_close:${ticket.id}`).setLabel('🔒 Close Ticket').setStyle(ButtonStyle.Danger)
   );
 
   await channel.send({ content: `<@${interaction.user.id}>`, embeds: [ticketEmbed], components: [row] });
-  await safeReply(interaction, { content: `Tiket privat kamu berhasil dibuat: <#${channel.id}> (\`${ticket.id}\`)`, ephemeral: true });
+
+  // Log ke 🎫〢ticket-logs
+  const logEmbed = new EmbedBuilder()
+    .setColor('#22c55e')
+    .setTitle(`🎫 Tiket Baru Dibuat — ${ticket.id}`)
+    .addFields(
+      { name: 'Pembuat', value: `<@${interaction.user.id}>`, inline: true },
+      { name: 'Kategori', value: category, inline: true },
+      { name: 'Channel', value: `<#${channel.id}>`, inline: true },
+      { name: 'Subject', value: subject }
+    )
+    .setFooter({ text: 'DapCode Assistant • Ticket Logs' })
+    .setTimestamp();
+  await logTicketEvent(interaction.guild, logEmbed);
+
+  await safeReply(interaction, { content: `✅ Tiket privat kamu berhasil dibuat: <#${channel.id}> (\`${ticket.id}\`)`, ephemeral: true });
   return true;
 }
 
 async function handleSupportButtons(interaction) {
   const id = interaction.customId;
+
+  if (id === 'sup_panel_create') {
+    await openSupportCategoryMenu(interaction);
+    return true;
+  }
+  if (id === 'sup_panel_mine') {
+    await sendMyTickets(interaction);
+    return true;
+  }
+  if (id === 'sup_panel_guide') {
+    await sendSupportGuide(interaction);
+    return true;
+  }
+
   if (!id.startsWith('tkt_claim:') && !id.startsWith('tkt_close:')) return false;
 
   const ticketId = id.split(':')[1];
@@ -246,7 +451,17 @@ async function handleSupportButtons(interaction) {
     }
     updateTicket(ticket.id, { status: 'Claimed', assignedStaffId: interaction.user.id });
     addAuditLog({ guildId: interaction.guildId, action: 'TICKET_CLAIM', actorId: interaction.user.id, targetId: ticket.id });
-    await safeReply(interaction, { content: `Tiket \`${ticket.id}\` sekarang ditangani oleh <@${interaction.user.id}>.` });
+
+    await logTicketEvent(
+      interaction.guild,
+      new EmbedBuilder()
+        .setColor('#f59e0b')
+        .setTitle(`🙋 Tiket Diklaim — ${ticket.id}`)
+        .setDescription(`Tiket <#${ticket.channelId}> diklaim oleh <@${interaction.user.id}>.`)
+        .setTimestamp()
+    );
+
+    await safeReply(interaction, { content: `🙋 Tiket \`${ticket.id}\` sekarang ditangani oleh <@${interaction.user.id}>.` });
     return true;
   }
 
@@ -262,72 +477,21 @@ async function handleSupportButtons(interaction) {
     updateTicket(ticket.id, { status: 'Closed', closedAt: new Date().toISOString(), closedBy: interaction.user.id });
     await interaction.channel.permissionOverwrites.edit(ticket.userId, { SendMessages: false }).catch(() => {});
     addAuditLog({ guildId: interaction.guildId, action: 'TICKET_CLOSE', actorId: interaction.user.id, targetId: ticket.id });
-    await safeReply(interaction, { content: `Tiket \`${ticket.id}\` telah **ditutup** oleh <@${interaction.user.id}>.` });
+
+    await logTicketEvent(
+      interaction.guild,
+      new EmbedBuilder()
+        .setColor('#64748b')
+        .setTitle(`🔒 Tiket Ditutup — ${ticket.id}`)
+        .setDescription(`Tiket <#${ticket.channelId}> ditutup oleh <@${interaction.user.id}>.`)
+        .setTimestamp()
+    );
+
+    await safeReply(interaction, { content: `🔒 Tiket \`${ticket.id}\` telah **ditutup** oleh <@${interaction.user.id}>.` });
     return true;
   }
 
   return false;
-}
-
-// === 10. /bugreport ===
-async function handleBugReport(interaction) {
-  const rl = checkRateLimit(interaction.user.id, 'bugreport', 15000);
-  if (!rl.allowed) {
-    return safeReply(interaction, { content: `Tunggu ${rl.retryAfterSec} detik sebelum mengirim laporan lagi.`, ephemeral: true });
-  }
-
-  const productQuery = interaction.options.getString('product', true);
-  const title = interaction.options.getString('title', true);
-  const description = interaction.options.getString('description', true);
-  const steps = interaction.options.getString('steps', true);
-  const expected = interaction.options.getString('expected', true);
-
-  const product = findProduct(productQuery);
-  if (!product) {
-    return safeReply(interaction, { content: `Produk \`${productQuery}\` tidak ditemukan.`, ephemeral: true });
-  }
-
-  const report = createBugReport({
-    guildId: interaction.guildId,
-    userId: interaction.user.id,
-    productId: product.id,
-    title,
-    description,
-    steps,
-    expected,
-  });
-
-  const settings = getGuildSettings(interaction.guildId);
-  if (settings.staffChannelId) {
-    const staffCh = await interaction.guild.channels.fetch(settings.staffChannelId).catch(() => null);
-    if (staffCh?.isTextBased()) {
-      const staffEmbed = new EmbedBuilder()
-        .setColor('#ef4444')
-        .setTitle(`Bug Report — ${report.id}`)
-        .addFields(
-          { name: 'Produk', value: product.name, inline: true },
-          { name: 'Pelapor', value: `<@${interaction.user.id}>`, inline: true },
-          { name: 'Status', value: '**Open**', inline: true },
-          { name: 'Bug Title', value: title },
-          { name: 'Description', value: description },
-          { name: 'Steps to Reproduce', value: steps },
-          { name: 'Expected Result', value: expected }
-        )
-        .setTimestamp();
-      await staffCh.send({ embeds: [staffEmbed] }).catch(() => {});
-    }
-  }
-
-  const replyEmbed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle(`Laporan Bug Diterima — ${report.id}`)
-    .setDescription(`Terima kasih! Laporan bug untuk **${product.name}** telah diteruskan secara privat ke tim staf.`)
-    .addFields(
-      { name: 'Report ID', value: `\`${report.id}\``, inline: true },
-      { name: 'Status', value: '**Open**', inline: true }
-    );
-
-  await safeReply(interaction, { embeds: [replyEmbed], ephemeral: true });
 }
 
 // === 11. /documentation ===
@@ -358,7 +522,7 @@ async function handleDocumentation(interaction) {
     .addFields(
       { name: 'Installation Guide', value: '1. Ekstrak source code resmi dari BeliSC.\n2. Salin `.env.example` ke `.env` dan isi konfigurasi database.\n3. Jalankan `npm install` lalu `npm run build && npm start`.' },
       { name: 'Customization Guide', value: 'Ubah logo, warna tema, dan pengaturan toko melalui file konfigurasi atau panel admin bawaan.' },
-      { name: 'Frequently Asked Questions', value: 'Jika menemui error instalasi, buat tiket privat melalui `/support` → **Product Support**.' },
+      { name: 'Frequently Asked Questions', value: 'Jika menemui error instalasi, buat tiket privat melalui `/support create` → **Product Support**.' },
       { name: 'Version Compatibility', value: `Kompatibel dengan rilis aktif **v${product.version}** (Node.js 20+).` },
       { name: 'Link Dokumentasi Resmi', value: product.docsUrl ? `[Buka Dokumentasi](${product.docsUrl})` : 'Gunakan panduan di paket resmi BeliSC.' }
     )
@@ -408,11 +572,10 @@ async function handleDownload(interaction) {
 }
 
 module.exports = {
-  handleSupport,
+  handleSupportCommand,
   handleSupportSelect,
   handleSupportModal,
   handleSupportButtons,
-  handleBugReport,
   handleDocumentation,
   handleDownload,
 };

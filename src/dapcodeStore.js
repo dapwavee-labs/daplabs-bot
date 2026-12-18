@@ -44,7 +44,8 @@ function createEmptyDb() {
     bugReports: [],
     feedbacks: [],
     auditLogs: [], // { id, guildId, action, actorId, targetId, details, timestamp }
-    guildSettings: {}, // { [guildId]: { staffChannelId, customerRoleId, suggestionsChannelId, changelogChannelId, ticketCategoryId } }
+    counters: { bug: 0, ticket: 0 },
+    guildSettings: {}, // { [guildId]: { staffChannelId, customerRoleId, suggestionsChannelId, changelogChannelId, ticketCategoryId, bugPanelChannelId, bugPanelMessageId, bugLogChannelId, supportPanelChannelId, supportPanelMessageId, ticketLogChannelId } }
   };
 }
 
@@ -75,6 +76,7 @@ function loadDb() {
       bugReports: Array.isArray(parsed.bugReports) ? parsed.bugReports : [],
       feedbacks: Array.isArray(parsed.feedbacks) ? parsed.feedbacks : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+      counters: parsed.counters && typeof parsed.counters === 'object' ? { bug: Number(parsed.counters.bug) || 0, ticket: Number(parsed.counters.ticket) || 0 } : { bug: 0, ticket: 0 },
       guildSettings: parsed.guildSettings && typeof parsed.guildSettings === 'object' ? parsed.guildSettings : {},
     };
   } catch {
@@ -349,22 +351,30 @@ function listReleases({ productId = null } = {}) {
   return [...list].reverse();
 }
 
-function createTicket({ guildId, channelId, userId, category, productId = null, subject, description }) {
+function createTicket({ guildId, channelId, userId, username = '', category, productId = null, subject, description }) {
   const db = loadDb();
+  const nextNum = Math.max(db.counters.ticket || 0, db.tickets.length) + 1;
+  db.counters.ticket = nextNum;
+  const id = `TICKET-${String(nextNum).padStart(4, '0')}`;
+  const now = new Date().toISOString();
+
   const record = {
-    id: generateId('TKT'),
+    id,
     guildId,
     channelId,
     userId,
+    username,
     category,
     productId,
     subject,
     description,
     status: 'Open', // Open | Claimed | Closed
     assignedStaffId: null,
-    createdAt: new Date().toISOString(),
+    createdAt: now,
+    updatedAt: now,
     closedAt: null,
     closedBy: null,
+    statusHistory: [{ status: 'Open', by: userId, at: now }],
   };
   db.tickets.push(record);
   saveDb(db);
@@ -404,23 +414,78 @@ function listTickets(guildId, { status = null } = {}) {
   return list.reverse();
 }
 
-function createBugReport({ guildId, userId, productId, title, description, steps, expected }) {
+function createBugReport({ guildId, userId, username = '', productId, title, description, steps, expected = '', actual = '' }) {
   const db = loadDb();
+  const nextNum = Math.max(db.counters.bug || 0, db.bugReports.length) + 1;
+  db.counters.bug = nextNum;
+  const id = `BUG-${String(nextNum).padStart(4, '0')}`;
+  const now = new Date().toISOString();
+
   const record = {
-    id: generateId('BUG'),
+    id,
     guildId,
     userId,
+    username,
     productId,
     title,
     description,
     steps,
-    expected,
+    expected: expected || '—',
+    actual: actual || '—',
     status: 'Open', // Open | Investigating | Fixed | Closed
-    createdAt: new Date().toISOString(),
+    attachments: [],
+    staffChannelId: null,
+    staffMessageId: null,
+    createdAt: now,
+    updatedAt: now,
+    statusHistory: [{ status: 'Open', by: userId, at: now }],
   };
   db.bugReports.push(record);
   saveDb(db);
   return record;
+}
+
+function getBugReportById(reportId) {
+  const db = loadDb();
+  const q = String(reportId || '').trim().toUpperCase();
+  return db.bugReports.find((b) => b.id.toUpperCase() === q) || null;
+}
+
+function listUserBugReports(guildId, userId) {
+  const db = loadDb();
+  return db.bugReports
+    .filter((b) => b.guildId === guildId && b.userId === userId)
+    .reverse();
+}
+
+function updateBugReport(reportId, patch, { actorId = null, recordStatusChange = false } = {}) {
+  const db = loadDb();
+  const q = String(reportId || '').trim().toUpperCase();
+  const idx = db.bugReports.findIndex((b) => b.id.toUpperCase() === q);
+  if (idx === -1) return null;
+
+  const now = new Date().toISOString();
+  const current = db.bugReports[idx];
+  const history = Array.isArray(current.statusHistory) ? [...current.statusHistory] : [];
+  if (recordStatusChange && patch.status && patch.status !== current.status) {
+    history.push({ status: patch.status, by: actorId || 'system', at: now });
+  }
+
+  db.bugReports[idx] = {
+    ...current,
+    ...patch,
+    updatedAt: now,
+    statusHistory: history,
+  };
+  saveDb(db);
+  return db.bugReports[idx];
+}
+
+function listUserTickets(guildId, userId) {
+  const db = loadDb();
+  return db.tickets
+    .filter((t) => t.guildId === guildId && t.userId === userId)
+    .reverse();
 }
 
 function createSuggestion({ guildId, userId, category, productId = null, title, description }) {
@@ -500,7 +565,11 @@ module.exports = {
   getUserOpenTickets,
   updateTicket,
   listTickets,
+  listUserTickets,
   createBugReport,
+  getBugReportById,
+  listUserBugReports,
+  updateBugReport,
   createSuggestion,
   toggleSuggestionUpvote,
   createFeedback,

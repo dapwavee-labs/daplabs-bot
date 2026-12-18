@@ -43,14 +43,19 @@ const {
   handleUpdateButtons,
 } = require('./features/dapcode/updates');
 const {
-  handleSupport,
+  handleSupportCommand,
   handleSupportSelect,
   handleSupportModal,
   handleSupportButtons,
-  handleBugReport,
   handleDocumentation,
   handleDownload,
 } = require('./features/dapcode/support');
+const {
+  handleBugReportCommand,
+  handleBugReportSelect,
+  handleBugReportModal,
+  handleBugReportButtons,
+} = require('./features/dapcode/bugReports');
 const {
   handleSuggest,
   handleSuggestButtons,
@@ -127,6 +132,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handleProductButtons(interaction)) return;
       if (await handleVerifyButtons(interaction)) return;
       if (await handleUpdateButtons(interaction)) return;
+      if (await handleBugReportButtons(interaction)) return;
       if (await handleSupportButtons(interaction)) return;
       if (await handleSuggestButtons(interaction)) return;
       if (await handleAdminButtons(interaction)) return;
@@ -135,6 +141,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     if (interaction.isStringSelectMenu()) {
       if (await handleVerifySelect(interaction)) return;
+      if (await handleBugReportSelect(interaction)) return;
       if (await handleSupportSelect(interaction)) return;
       return;
     }
@@ -142,6 +149,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isModalSubmit()) {
       if (await handlePermissionModalSubmit(interaction)) return;
       if (await handleVerifyModalSubmit(interaction)) return;
+      if (await handleBugReportModal(interaction)) return;
       if (await handleSupportModal(interaction)) return;
       return;
     }
@@ -207,10 +215,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
         await handleChangelog(interaction);
         break;
       case 'support':
-        await handleSupport(interaction);
+        await handleSupportCommand(interaction);
         break;
       case 'bugreport':
-        await handleBugReport(interaction);
+        await handleBugReportCommand(interaction);
         break;
       case 'documentation':
         await handleDocumentation(interaction);

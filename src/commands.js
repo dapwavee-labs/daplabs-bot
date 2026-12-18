@@ -284,19 +284,27 @@ const commandBuilders = [
       opt.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true)
     ),
 
-  // === PHASE 3: CUSTOMER SUPPORT ===
+  // === PHASE 3: CUSTOMER SUPPORT & INTERACTIVE PANELS ===
   new SlashCommandBuilder()
     .setName('support')
-    .setDescription('Buat tiket bantuan privat bersama tim staf DapCode'),
+    .setDescription('Sistem tiket bantuan interaktif DapCode Assistant')
+    .addSubcommand((sub) => sub.setName('create').setDescription('Membuka alur pembuatan tiket bantuan privat'))
+    .addSubcommand((sub) => sub.setName('mine').setDescription('Melihat daftar tiket bantuan milik kamu'))
+    .addSubcommand((sub) => sub.setName('panel').setDescription('[Admin] Kirim atau perbarui panel Support Center di 🎫〢open-ticket')),
 
   new SlashCommandBuilder()
     .setName('bugreport')
-    .setDescription('Laporkan bug produk secara privat ke tim staf')
-    .addStringOption((opt) => opt.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true))
-    .addStringOption((opt) => opt.setName('title').setDescription('Judul singkat bug').setRequired(true))
-    .addStringOption((opt) => opt.setName('description').setDescription('Penjelasan bug').setRequired(true))
-    .addStringOption((opt) => opt.setName('steps').setDescription('Langkah untuk mereproduksi bug').setRequired(true))
-    .addStringOption((opt) => opt.setName('expected').setDescription('Hasil yang seharusnya terjadi').setRequired(true)),
+    .setDescription('Sistem laporan bug interaktif DapCode Assistant')
+    .addSubcommand((sub) => sub.setName('report').setDescription('Membuka formulir laporan bug produk'))
+    .addSubcommand((sub) => sub.setName('mine').setDescription('Melihat riwayat laporan bug milik kamu'))
+    .addSubcommand((sub) => sub.setName('panel').setDescription('[Admin] Kirim atau perbarui panel Bug Report Center di 🐛〢bug-reports'))
+    .addSubcommand((sub) =>
+      sub
+        .setName('attach')
+        .setDescription('Lampirkan screenshot secara aman ke laporan bug milikmu')
+        .addStringOption((o) => o.setName('report_id').setDescription('Contoh: BUG-0001').setRequired(true))
+        .addAttachmentOption((o) => o.setName('screenshot').setDescription('File screenshot/gambar').setRequired(true))
+    ),
 
   new SlashCommandBuilder()
     .setName('documentation')
