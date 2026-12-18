@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: daplabs-bot
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: BELISC_WEBHOOK_SECRET
+        generateValue: true
+      - key: BELISC_API_URL
+        sync: false
+      - key: BELISC_API_KEY
+        sync: false

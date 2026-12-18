@@ -1,0 +1,19 @@
+{
+  "name": "daplabs-bot",
+  "version": "1.0.0",
+  "description": "Discord bot 24/7 dengan Welcome Card, Auto Setup Permissions, dan Integrasi Website Belisc",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^0.1.70",
+    "discord.js": "^14.18.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  }
+}
