@@ -29,31 +29,44 @@ const { ensureHelpAndStaffChannels } = require('./channels');
 
 const MAX_OPEN_TICKETS_PER_USER = 2;
 
-function buildSupportPanelEmbed() {
-  return new EmbedBuilder()
+function buildSupportPanelEmbed(guild) {
+  const iconUrl = guild?.iconURL({ size: 128 }) || guild?.client?.user?.displayAvatarURL({ size: 128 }) || undefined;
+
+  const embed = new EmbedBuilder()
     .setColor('#22c55e')
-    .setTitle('🎫 DapCode Support Center')
+    .setAuthor({
+      name: 'DapCode Assistant • Help Center',
+      iconURL: iconUrl,
+    })
+    .setTitle('🎫  DapCode Support Center')
     .setDescription(
-      [
-        'Butuh bantuan terkait produk atau pembelian DapCode?',
-        '',
-        'Pilih kategori bantuan dan buat tiket privat agar tim kami dapat membantu.',
-        '',
-        '**Kategori bantuan:**',
-        '• General Support',
-        '• Purchase Verification',
-        '• Product Support',
-        '• Bug Report',
-        '',
-        '**Instruksi:**',
-        '1. Pilih kategori bantuan.',
-        '2. Jelaskan masalah secara lengkap.',
-        '3. Tunggu tanggapan staf.',
-        '4. Jangan membuat tiket berulang untuk masalah yang sama.',
-        '5. Jangan membagikan password, token, atau informasi pembayaran sensitif.',
-      ].join('\n')
+      'Butuh bantuan terkait produk, instalasi, atau pembelian **BeliSC**?\nBuat tiket privat agar tim staf **DapCode** dapat membantu secara langsung.'
+    )
+    .addFields(
+      {
+        name: '📂  Kategori Bantuan',
+        value: [
+          '› **General Support** — Pertanyaan umum seputar DapCode',
+          '› **Purchase Verification** — Kendala verifikasi pesanan BeliSC',
+          '› **Product Support** — Bantuan teknis produk yang dimiliki',
+          '› **Bug Report** — Laporan kendala privat bersama staf',
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: '📌  Ketentuan Tiket',
+        value: [
+          '› Jelaskan kendala secara lengkap agar penanganan lebih cepat.',
+          '› Jangan membuat tiket berulang untuk masalah yang sama.',
+          '› **Jangan** membagikan password, token, atau data sensitif.',
+        ].join('\n'),
+        inline: false,
+      }
     )
     .setFooter({ text: 'DapCode Assistant • Support Center' });
+
+  if (iconUrl) embed.setThumbnail(iconUrl);
+  return embed;
 }
 
 function buildSupportPanelButtons() {
@@ -212,7 +225,7 @@ async function handleSupportCommand(interaction) {
 
     if (panelMsg) {
       await panelMsg.edit({
-        embeds: [buildSupportPanelEmbed()],
+        embeds: [buildSupportPanelEmbed(interaction.guild)],
         components: buildSupportPanelButtons(),
       });
       return safeReply(interaction, {
@@ -222,7 +235,7 @@ async function handleSupportCommand(interaction) {
     }
 
     const created = await openTicketChannel.send({
-      embeds: [buildSupportPanelEmbed()],
+      embeds: [buildSupportPanelEmbed(interaction.guild)],
       components: buildSupportPanelButtons(),
     });
     updateGuildSettings(interaction.guildId, {

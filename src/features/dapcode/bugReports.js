@@ -34,33 +34,49 @@ function getStatusMeta(status) {
   return STATUS_STYLE[status] || STATUS_STYLE.Open;
 }
 
-function buildBugPanelEmbed() {
-  return new EmbedBuilder()
+function buildBugPanelEmbed(guild) {
+  const iconUrl = guild?.iconURL({ size: 128 }) || guild?.client?.user?.displayAvatarURL({ size: 128 }) || undefined;
+
+  const embed = new EmbedBuilder()
     .setColor('#38bdf8')
-    .setTitle('🐛 Bug Report Center')
+    .setAuthor({
+      name: 'DapCode Assistant • Help Center',
+      iconURL: iconUrl,
+    })
+    .setTitle('🐛  Bug Report Center')
     .setDescription(
-      [
-        'Menemukan bug atau kendala saat menggunakan produk DapCode?',
-        '',
-        'Bantu kami meningkatkan kualitas produk dengan mengirimkan laporan melalui formulir yang tersedia.',
-        '',
-        '**📋 Cara Melaporkan**',
-        '1. Klik tombol **Report a Bug** di bawah.',
-        '2. Pilih atau masukkan nama produk.',
-        '3. Jelaskan masalah yang ditemukan.',
-        '4. Tuliskan langkah untuk memunculkan masalah.',
-        '5. Kirim formulir.',
-        '6. Laporan akan muncul secara otomatis di channel ini.',
-        '',
-        '**💡 Tips Laporan**',
-        '• Gunakan judul yang jelas.',
-        '• Jelaskan masalah secara spesifik.',
-        '• Sertakan langkah yang bisa diikuti untuk menemukan bug.',
-        '• Pastikan masalah belum pernah dilaporkan.',
-        '• Jangan membagikan password, token, atau informasi sensitif.',
-      ].join('\n')
+      'Menemukan error atau kendala pada produk **DapCode**?\nLaporkan langsung melalui formulir interaktif di bawah agar tim **DapWave** segera menindaklanjuti.'
+    )
+    .addFields(
+      {
+        name: '📋  Cara Melaporkan',
+        value: [
+          '`1.` Klik tombol **🐛 Report a Bug** di bawah.',
+          '`2.` Masukkan nama produk (contoh: `RestoFlow`) & detail masalah.',
+          '`3.` Sertakan langkah reproduksi agar tim bisa meniru bug.',
+          '`4.` Tekan **Submit** — laporan otomatis tampil di channel ini.',
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: '💡  Tips Laporan Berkualitas',
+        value: [
+          '› Gunakan judul yang singkat dan spesifik.',
+          '› Pastikan bug belum pernah dilaporkan sebelumnya.',
+          '› **Jangan** sertakan password, token, atau data sensitif.',
+        ].join('\n'),
+        inline: false,
+      },
+      {
+        name: '🏷️  Indikator Status',
+        value: '🔴 `Open`  •  🟡 `Investigating`  •  🟢 `Fixed`  •  ⚫ `Closed`',
+        inline: false,
+      }
     )
     .setFooter({ text: 'DapCode Assistant • Bug Reporting System' });
+
+  if (iconUrl) embed.setThumbnail(iconUrl);
+  return embed;
 }
 
 function buildBugPanelButtons() {
@@ -69,7 +85,11 @@ function buildBugPanelButtons() {
       new ButtonBuilder()
         .setCustomId('bug_panel_report')
         .setLabel('🐛 Report a Bug')
-        .setStyle(ButtonStyle.Primary)
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId('bug_panel_mine')
+        .setLabel('📋 Laporan Saya')
+        .setStyle(ButtonStyle.Secondary)
     ),
   ];
 }
@@ -354,7 +374,7 @@ async function handleBugReportCommand(interaction) {
 
     if (panelMsg) {
       await panelMsg.edit({
-        embeds: [buildBugPanelEmbed()],
+        embeds: [buildBugPanelEmbed(interaction.guild)],
         components: buildBugPanelButtons(),
       });
       return safeReply(interaction, {
@@ -364,7 +384,7 @@ async function handleBugReportCommand(interaction) {
     }
 
     const created = await bugReportsChannel.send({
-      embeds: [buildBugPanelEmbed()],
+      embeds: [buildBugPanelEmbed(interaction.guild)],
       components: buildBugPanelButtons(),
     });
     updateGuildSettings(interaction.guildId, {
@@ -521,6 +541,11 @@ async function handleBugReportButtons(interaction) {
 
   if (id === 'bug_panel_report') {
     await openBugModalDirect(interaction);
+    return true;
+  }
+
+  if (id === 'bug_panel_mine') {
+    await sendMyBugReports(interaction);
     return true;
   }
 
