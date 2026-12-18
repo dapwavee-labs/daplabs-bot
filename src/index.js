@@ -69,6 +69,19 @@ const {
   handleDonationLeaderboardPanel,
   handleDonationAdd,
 } = require('./features/dapcode/celebrations');
+const {
+  handleFaqPanel,
+  handleFaqSelect,
+  handleRolePanel,
+  handleSelfRoleButton,
+  handleAnnounce,
+  handleAnnounceModal,
+  handleGiveawayCommand,
+  handleGiveawayButton,
+  startGiveawayScheduler,
+  handleSetupCounter,
+  updateServerCounters,
+} = require('./features/dapcode/extras');
 const { getGuildConfig } = require('./configStore');
 
 const token = process.env.DISCORD_TOKEN;
@@ -95,11 +108,14 @@ client.once(Events.ClientReady, async (readyClient) => {
   } catch (err) {
     console.error('[Commands] Gagal mendaftarkan slash command:', err);
   }
+
+  startGiveawayScheduler(readyClient);
 });
 
-// Auto Welcome Card saat member baru bergabung
+// Auto Welcome Card & Live Counter saat member baru bergabung
 client.on(Events.GuildMemberAdd, async (member) => {
   try {
+    updateServerCounters(member.guild).catch(() => {});
     const cfg = getGuildConfig(member.guild.id).welcome;
     if (!cfg.enabled || !cfg.channelId) return;
     await sendWelcomeForMember(member);
@@ -108,11 +124,16 @@ client.on(Events.GuildMemberAdd, async (member) => {
   }
 });
 
-// Auto Server Boost Card saat member boost server
+client.on(Events.GuildMemberRemove, async (member) => {
+  updateServerCounters(member.guild).catch(() => {});
+});
+
+// Auto Server Boost Card & Live Counter saat member boost server
 client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
   try {
     if (!oldMember.premiumSince && newMember.premiumSince) {
       await sendBoostAnnouncement(newMember);
+      updateServerCounters(newMember.guild).catch(() => {});
     }
   } catch (err) {
     console.error('[Boost] Gagal kirim boost card:', err);
@@ -149,6 +170,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handleSupportButtons(interaction)) return;
       if (await handleSuggestButtons(interaction)) return;
       if (await handleAdminButtons(interaction)) return;
+      if (await handleSelfRoleButton(interaction)) return;
+      if (await handleGiveawayButton(interaction)) return;
       return;
     }
 
@@ -156,6 +179,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handleVerifySelect(interaction)) return;
       if (await handleBugReportSelect(interaction)) return;
       if (await handleSupportSelect(interaction)) return;
+      if (await handleFaqSelect(interaction)) return;
       return;
     }
 
@@ -164,6 +188,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handleVerifyModalSubmit(interaction)) return;
       if (await handleBugReportModal(interaction)) return;
       if (await handleSupportModal(interaction)) return;
+      if (await handleAnnounceModal(interaction)) return;
       return;
     }
 
@@ -259,6 +284,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'donation-add':
         await handleDonationAdd(interaction);
+        break;
+      case 'faq-panel':
+        await handleFaqPanel(interaction);
+        break;
+      case 'role-panel':
+        await handleRolePanel(interaction);
+        break;
+      case 'announce':
+        await handleAnnounce(interaction);
+        break;
+      case 'giveaway':
+        await handleGiveawayCommand(interaction);
+        break;
+      case 'setup-counter':
+        await handleSetupCounter(interaction);
         break;
       default:
         break;

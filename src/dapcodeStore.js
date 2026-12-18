@@ -44,6 +44,7 @@ function createEmptyDb() {
     bugReports: [],
     feedbacks: [],
     donations: [], // { id, guildId, donator, amount, message, source, createdAt }
+    giveaways: [], // { id, guildId, channelId, messageId, prize, winnerCount, participants, endsAt, ended, winners, hostId }
     auditLogs: [], // { id, guildId, action, actorId, targetId, details, timestamp }
     counters: { bug: 0, ticket: 0 },
     guildSettings: {}, // { [guildId]: { staffChannelId, customerRoleId, suggestionsChannelId, changelogChannelId, ticketCategoryId, bugPanelChannelId, bugPanelMessageId, bugLogChannelId, supportPanelChannelId, supportPanelMessageId, ticketLogChannelId } }
@@ -77,6 +78,7 @@ function loadDb() {
       bugReports: Array.isArray(parsed.bugReports) ? parsed.bugReports : [],
       feedbacks: Array.isArray(parsed.feedbacks) ? parsed.feedbacks : [],
       donations: Array.isArray(parsed.donations) ? parsed.donations : [],
+      giveaways: Array.isArray(parsed.giveaways) ? parsed.giveaways : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
       counters: parsed.counters && typeof parsed.counters === 'object' ? { bug: Number(parsed.counters.bug) || 0, ticket: Number(parsed.counters.ticket) || 0 } : { bug: 0, ticket: 0 },
       guildSettings: parsed.guildSettings && typeof parsed.guildSettings === 'object' ? parsed.guildSettings : {},
@@ -582,6 +584,63 @@ function getDonationLeaderboard(guildId, limit = 10) {
   };
 }
 
+function createGiveaway({ guildId, channelId, messageId, prize, winnerCount, endsAt, hostId }) {
+  const db = loadDb();
+  const record = {
+    id: generateId('GW'),
+    guildId,
+    channelId,
+    messageId,
+    prize,
+    winnerCount: Math.max(1, Number(winnerCount) || 1),
+    participants: [],
+    endsAt,
+    ended: false,
+    winners: [],
+    hostId,
+    createdAt: new Date().toISOString(),
+  };
+  db.giveaways.push(record);
+  saveDb(db);
+  return record;
+}
+
+function getGiveawayById(id) {
+  const db = loadDb();
+  return db.giveaways.find((g) => g.id.toUpperCase() === String(id || '').toUpperCase()) || null;
+}
+
+function toggleGiveawayParticipant(id, userId) {
+  const db = loadDb();
+  const idx = db.giveaways.findIndex((g) => g.id === id);
+  if (idx === -1) return null;
+  const g = db.giveaways[idx];
+  if (g.ended) return { ended: true, giveaway: g };
+
+  const exists = g.participants.includes(userId);
+  if (exists) {
+    g.participants = g.participants.filter((u) => u !== userId);
+  } else {
+    g.participants.push(userId);
+  }
+  saveDb(db);
+  return { joined: !exists, ended: false, giveaway: g };
+}
+
+function updateGiveaway(id, patch) {
+  const db = loadDb();
+  const idx = db.giveaways.findIndex((g) => g.id === id);
+  if (idx === -1) return null;
+  db.giveaways[idx] = { ...db.giveaways[idx], ...patch };
+  saveDb(db);
+  return db.giveaways[idx];
+}
+
+function listActiveGiveaways() {
+  const db = loadDb();
+  return db.giveaways.filter((g) => !g.ended);
+}
+
 module.exports = {
   loadDb,
   saveDb,
@@ -619,6 +678,11 @@ module.exports = {
   createFeedback,
   recordDonation,
   getDonationLeaderboard,
+  createGiveaway,
+  getGiveawayById,
+  toggleGiveawayParticipant,
+  updateGiveaway,
+  listActiveGiveaways,
   addAuditLog,
   formatRupiah,
 };

@@ -488,6 +488,62 @@ const commandBuilders = [
     .addStringOption((o) => o.setName('nama').setDescription('Nama donatur').setRequired(true))
     .addIntegerOption((o) => o.setName('nominal').setDescription('Nominal donasi (IDR, contoh: 100000)').setMinValue(1000).setRequired(true))
     .addStringOption((o) => o.setName('pesan').setDescription('Pesan donasi (opsional)').setRequired(false)),
+
+  // === EXTRAS: FAQ, SELF-ROLE, ANNOUNCE, GIVEAWAY, LIVE COUNTER ===
+  new SlashCommandBuilder()
+    .setName('faq-panel')
+    .setDescription('[Admin] Kirim atau perbarui panel FAQ interaktif di ❓〢faq')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) =>
+      o.setName('channel').setDescription('Channel tujuan (default: ❓〢faq)').addChannelTypes(ChannelType.GuildText).setRequired(false)
+    ),
+
+  new SlashCommandBuilder()
+    .setName('role-panel')
+    .setDescription('[Admin] Buat panel tombol Self-Role agar member bisa ambil role sendiri')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel tujuan').addChannelTypes(ChannelType.GuildText).setRequired(true))
+    .addRoleOption((o) => o.setName('role1').setDescription('Role tombol 1').setRequired(true))
+    .addRoleOption((o) => o.setName('role2').setDescription('Role tombol 2 (opsional)').setRequired(false))
+    .addRoleOption((o) => o.setName('role3').setDescription('Role tombol 3 (opsional)').setRequired(false))
+    .addRoleOption((o) => o.setName('role4').setDescription('Role tombol 4 (opsional)').setRequired(false))
+    .addStringOption((o) => o.setName('judul').setDescription('Judul panel (opsional)').setRequired(false))
+    .addStringOption((o) => o.setName('deskripsi').setDescription('Deskripsi panel (opsional)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('announce')
+    .setDescription('[Admin] Buat pengumuman embed rapi lewat Modal Form')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) =>
+      o.setName('channel').setDescription('Channel pengumuman').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)
+    )
+    .addStringOption((o) => o.setName('warna').setDescription('Warna hex (contoh: #22c55e atau #38bdf8)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('giveaway')
+    .setDescription('[Admin] Kelola giveaway otomatis dengan tombol ikut')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand((sub) =>
+      sub
+        .setName('start')
+        .setDescription('Mulai giveaway baru')
+        .addStringOption((o) => o.setName('hadiah').setDescription('Hadiah giveaway').setRequired(true))
+        .addIntegerOption((o) => o.setName('durasi_menit').setDescription('Durasi dalam menit (contoh: 60)').setMinValue(1).setMaxValue(10080).setRequired(true))
+        .addIntegerOption((o) => o.setName('pemenang').setDescription('Jumlah pemenang (default: 1)').setMinValue(1).setMaxValue(10).setRequired(false))
+        .addChannelOption((o) => o.setName('channel').setDescription('Channel giveaway (default: channel ini)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(false))
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('reroll')
+        .setDescription('Undi ulang pemenang giveaway')
+        .addStringOption((o) => o.setName('giveaway_id').setDescription('ID Giveaway (contoh: GW-XXXX)').setRequired(true))
+    ),
+
+  new SlashCommandBuilder()
+    .setName('setup-counter')
+    .setDescription('[Admin] Aktifkan atau matikan Live Server Counter (Members & Boosts)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addBooleanOption((o) => o.setName('aktif').setDescription('true = Aktifkan, false = Matikan').setRequired(true)),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {

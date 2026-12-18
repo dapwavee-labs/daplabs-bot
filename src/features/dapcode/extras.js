@@ -1,0 +1,520 @@
+const {
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  StringSelectMenuBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+  ChannelType,
+  PermissionFlagsBits,
+} = require('discord.js');
+const {
+  getGuildSettings,
+  updateGuildSettings,
+  createGiveaway,
+  getGiveawayById,
+  toggleGiveawayParticipant,
+  updateGiveaway,
+  listActiveGiveaways,
+  addAuditLog,
+} = require('../../dapcodeStore');
+const { safeReply } = require('../../utils/rateLimiter');
+const { ensureHelpAndStaffChannels } = require('./channels');
+
+// ==========================================
+// 1. INTERACTIVE FAQ PANEL (/faq-panel)
+// ==========================================
+const FAQ_ITEMS = [
+  {
+    id: 'cara_beli',
+    label: 'Cara Membeli Produk DapCode',
+    desc: 'Langkah pembelian resmi source code DapCode',
+    answer:
+      '1. Lihat daftar produk lewat `/products` atau `/product`.\n2. Klik tombol **Buy Now** untuk menuju halaman resmi **BeliSC**.\n3. Selesaikan pembayaran dan simpan **Nomor Pesanan (Order ID)** kamu.',
+  },
+  {
+    id: 'cara_verifikasi',
+    label: 'Cara Verifikasi Pembelian',
+    desc: 'Membuka role & akses channel produk',
+    answer:
+      '1. Jalankan command `/verify` di server ini.\n2. Pilih produk yang sudah dibeli, lalu masukkan **Order ID BeliSC**.\n3. Tim staf akan memeriksa transaksi di dashboard BeliSC dan otomatis memberikan role produk setelah disetujui.',
+  },
+  {
+    id: 'download_update',
+    label: 'Cara Download & Cek Update',
+    desc: 'Akses file terbaru & changelog produk',
+    answer:
+      '• Unduh file source code resmi langsung dari dashboard **BeliSC** kamu (`/download`).\n• Pantau versi terbaru & riwayat perubahan lewat `/updates` dan `/changelog`.',
+  },
+  {
+    id: 'lisensi_refund',
+    label: 'Ketentuan Lisensi & Refund',
+    desc: 'Aturan penggunaan produk digital',
+    answer:
+      '• Produk digital / source code bersifat **non-refundable** setelah file diunduh.\n• Dilarang keras menyebarluaskan atau menjual ulang source code tanpa izin resmi **DapCode / DapWave**.',
+  },
+  {
+    id: 'bantuan_teknis',
+    label: 'Butuh Bantuan Teknis / Lapor Bug?',
+    desc: 'Cara menghubungi staf atau melapor bug',
+    answer:
+      '• Menemukan bug? Klik **🐛 Report a Bug** di channel `🐛〢bug-reports`.\n• Butuh bantuan instalasi/pertanyaan lain? Klik **🎫 Create Ticket** di `🎫〢open-ticket`.',
+  },
+];
+
+async function handleFaqPanel(interaction) {
+  await interaction.deferReply({ ephemeral: true });
+  let targetChannel = interaction.options.getChannel('channel');
+  if (!targetChannel) {
+    const ensured = await ensureHelpAndStaffChannels(interaction.guild);
+    targetChannel = ensured.faqChannel;
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor('#38bdf8')
+    .setTitle('❓ Frequently Asked Questions')
+    .setDescription(
+      'Punya pertanyaan seputar produk, verifikasi, atau bantuan **DapCode**?\nPilih topik di bawah untuk melihat jawabannya secara instan.'
+    )
+    .setFooter({ text: 'DapCode Assistant • FAQ Center' });
+
+  const select = new StringSelectMenuBuilder()
+    .setCustomId('faq_select')
+    .setPlaceholder('Pilih pertanyaan...')
+    .addOptions(
+      FAQ_ITEMS.map((item) => ({
+        label: item.label,
+        description: item.desc,
+        value: item.id,
+      }))
+    );
+
+  const settings = getGuildSettings(interaction.guildId);
+  let existing = null;
+  if (settings.faqChannelId === targetChannel.id && settings.faqMessageId) {
+    existing = await targetChannel.messages.fetch(settings.faqMessageId).catch(() => null);
+  }
+
+  if (existing) {
+    await existing.edit({ embeds: [embed], components: [new ActionRowBuilder().addComponents(select)] });
+    return safeReply(interaction, { content: `✅ Panel FAQ di <#${targetChannel.id}> diperbarui!`, ephemeral: true });
+  }
+
+  const msg = await targetChannel.send({ embeds: [embed], components: [new ActionRowBuilder().addComponents(select)] });
+  updateGuildSettings(interaction.guildId, { faqChannelId: targetChannel.id, faqMessageId: msg.id });
+  return safeReply(interaction, { content: `✅ Panel FAQ berhasil dikirim ke <#${targetChannel.id}>!`, ephemeral: true });
+}
+
+async function handleFaqSelect(interaction) {
+  if (interaction.customId !== 'faq_select') return false;
+  const chosen = FAQ_ITEMS.find((f) => f.id === interaction.values[0]);
+  if (!chosen) return true;
+
+  const embed = new EmbedBuilder()
+    .setColor('#22c55e')
+    .setTitle(`❓ ${chosen.label}`)
+    .setDescription(chosen.answer)
+    .setFooter({ text: 'DapCode Assistant • FAQ' });
+
+  await safeReply(interaction, { embeds: [embed], ephemeral: true });
+  return true;
+}
+
+// ==========================================
+// 2. BUTTON SELF-ROLE PANEL (/role-panel)
+// ==========================================
+async function handleRolePanel(interaction) {
+  const channel = interaction.options.getChannel('channel', true);
+  const title = interaction.options.getString('judul') || '🎭 Ambil Role Kamu';
+  const desc =
+    interaction.options.getString('deskripsi') ||
+    'Klik tombol di bawah untuk mengambil atau melepas role sesuai minatmu.';
+
+  const roles = [
+    interaction.options.getRole('role1', true),
+    interaction.options.getRole('role2'),
+    interaction.options.getRole('role3'),
+    interaction.options.getRole('role4'),
+  ].filter(Boolean);
+
+  const embed = new EmbedBuilder()
+    .setColor('#22c55e')
+    .setTitle(title)
+    .setDescription(
+      `${desc}\n\n${roles.map((r) => `• <@&${r.id}>`).join('\n')}`
+    )
+    .setFooter({ text: 'DapCode Assistant • Self-Role' });
+
+  const row = new ActionRowBuilder().addComponents(
+    roles.map((r) =>
+      new ButtonBuilder()
+        .setCustomId(`selfrole:${r.id}`)
+        .setLabel(r.name.slice(0, 80))
+        .setStyle(ButtonStyle.Secondary)
+    )
+  );
+
+  await channel.send({ embeds: [embed], components: [row] });
+  await safeReply(interaction, { content: `✅ Panel Self-Role berhasil dikirim ke <#${channel.id}>!`, ephemeral: true });
+}
+
+async function handleSelfRoleButton(interaction) {
+  if (!interaction.customId.startsWith('selfrole:')) return false;
+
+  const roleId = interaction.customId.split(':')[1];
+  const role = await interaction.guild.roles.fetch(roleId).catch(() => null);
+  if (!role) {
+    await safeReply(interaction, { content: 'Role sudah tidak tersedia di server.', ephemeral: true });
+    return true;
+  }
+
+  const member = interaction.member;
+  const hasRole = member.roles.cache.has(roleId);
+
+  try {
+    if (hasRole) {
+      await member.roles.remove(roleId, 'Self-Role toggle');
+      await safeReply(interaction, { content: `➖ Role **${role.name}** berhasil dilepas.`, ephemeral: true });
+    } else {
+      await member.roles.add(roleId, 'Self-Role toggle');
+      await safeReply(interaction, { content: `✅ Role **${role.name}** berhasil ditambahkan!`, ephemeral: true });
+    }
+  } catch {
+    await safeReply(interaction, {
+      content: `Gagal mengubah role **${role.name}**. Pastikan posisi role bot lebih tinggi dari role tersebut.`,
+      ephemeral: true,
+    });
+  }
+  return true;
+}
+
+// ==========================================
+// 3. ANNOUNCEMENT BUILDER (/announce)
+// ==========================================
+async function handleAnnounce(interaction) {
+  const channel = interaction.options.getChannel('channel', true);
+  const color = interaction.options.getString('warna') || '#22c55e';
+
+  const modal = new ModalBuilder()
+    .setCustomId(`ann_modal:${channel.id}:${color.replace('#', '')}`)
+    .setTitle('📢 Buat Pengumuman');
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('ann_title')
+        .setLabel('Judul Pengumuman')
+        .setStyle(TextInputStyle.Short)
+        .setMaxLength(150)
+        .setRequired(true)
+    ),
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('ann_body')
+        .setLabel('Isi Pengumuman')
+        .setStyle(TextInputStyle.Paragraph)
+        .setMaxLength(2000)
+        .setRequired(true)
+    ),
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('ann_footer')
+        .setLabel('Footer (Opsional)')
+        .setPlaceholder('Default: DapCode Assistant • Announcement')
+        .setStyle(TextInputStyle.Short)
+        .setMaxLength(100)
+        .setRequired(false)
+    )
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function handleAnnounceModal(interaction) {
+  if (!interaction.customId.startsWith('ann_modal:')) return false;
+
+  const [, channelId, hexRaw] = interaction.customId.split(':');
+  const color = /^[0-9a-fA-F]{6}$/.test(hexRaw) ? `#${hexRaw}` : '#22c55e';
+  const title = interaction.fields.getTextInputValue('ann_title').trim();
+  const body = interaction.fields.getTextInputValue('ann_body').trim();
+  const footer = interaction.fields.getTextInputValue('ann_footer')?.trim() || 'DapCode Assistant • Announcement';
+
+  const ch = await interaction.guild.channels.fetch(channelId).catch(() => null);
+  if (!ch || !ch.isTextBased()) {
+    await safeReply(interaction, { content: 'Channel tujuan tidak ditemukan.', ephemeral: true });
+    return true;
+  }
+
+  const embed = new EmbedBuilder()
+    .setColor(color)
+    .setTitle(`📢 ${title}`)
+    .setDescription(body)
+    .setFooter({ text: footer })
+    .setTimestamp();
+
+  await ch.send({ embeds: [embed] });
+  addAuditLog({ guildId: interaction.guildId, action: 'ANNOUNCE', actorId: interaction.user.id, targetId: channelId, details: title });
+  await safeReply(interaction, { content: `✅ Pengumuman berhasil dikirim ke <#${channelId}>!`, ephemeral: true });
+  return true;
+}
+
+// ==========================================
+// 4. GIVEAWAY SYSTEM (/giveaway)
+// ==========================================
+function pickRandomWinners(participants, count) {
+  const pool = [...participants];
+  const winners = [];
+  while (pool.length > 0 && winners.length < count) {
+    const idx = Math.floor(Math.random() * pool.length);
+    winners.push(pool.splice(idx, 1)[0]);
+  }
+  return winners;
+}
+
+function buildGiveawayEmbed(gw) {
+  const endTs = Math.floor(new Date(gw.endsAt).getTime() / 1000);
+  if (gw.ended) {
+    const winnerText =
+      gw.winners.length > 0
+        ? gw.winners.map((id) => `<@${id}>`).join(', ')
+        : 'Tidak ada peserta yang ikut.';
+
+    return new EmbedBuilder()
+      .setColor('#64748b')
+      .setTitle(`🎉 Giveaway Selesai — ${gw.prize}`)
+      .setDescription(`**Pemenang:** ${winnerText}\n**Total Peserta:** ${gw.participants.length} orang`)
+      .setFooter({ text: `ID: ${gw.id} • DapCode Assistant` })
+      .setTimestamp();
+  }
+
+  return new EmbedBuilder()
+    .setColor('#f59e0b')
+    .setTitle(`🎉 GIVEAWAY — ${gw.prize}`)
+    .setDescription(
+      [
+        'Klik tombol **🎉 Ikut Giveaway** di bawah untuk berpartisipasi!',
+        '',
+        `**Berakhir:** <t:${endTs}:R> (<t:${endTs}:f>)`,
+        `**Jumlah Pemenang:** ${gw.winnerCount}`,
+        `**Peserta:** ${gw.participants.length} orang`,
+      ].join('\n')
+    )
+    .setFooter({ text: `ID: ${gw.id} • Hosted by DapCode` })
+    .setTimestamp(new Date(gw.endsAt));
+}
+
+function buildGiveawayButtons(gw) {
+  return [
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`gw_join:${gw.id}`)
+        .setLabel(`🎉 Ikut Giveaway (${gw.participants.length})`)
+        .setStyle(ButtonStyle.Primary)
+        .setDisabled(gw.ended)
+    ),
+  ];
+}
+
+async function finishGiveaway(client, gw) {
+  const winners = pickRandomWinners(gw.participants, gw.winnerCount);
+  const updated = updateGiveaway(gw.id, { ended: true, winners });
+
+  const ch = await client.channels.fetch(gw.channelId).catch(() => null);
+  if (ch?.isTextBased()) {
+    const msg = await ch.messages.fetch(gw.messageId).catch(() => null);
+    if (msg) {
+      await msg.edit({ embeds: [buildGiveawayEmbed(updated)], components: buildGiveawayButtons(updated) }).catch(() => {});
+    }
+    if (winners.length > 0) {
+      await ch.send(`🎉 Selamat kepada ${winners.map((u) => `<@${u}>`).join(', ')} yang memenangkan **${gw.prize}**! (\`${gw.id}\`)`).catch(() => {});
+    } else {
+      await ch.send(`Giveaway **${gw.prize}** (\`${gw.id}\`) berakhir tanpa peserta.`).catch(() => {});
+    }
+  }
+}
+
+function startGiveawayScheduler(client) {
+  setInterval(async () => {
+    const now = Date.now();
+    for (const gw of listActiveGiveaways()) {
+      if (new Date(gw.endsAt).getTime() <= now) {
+        await finishGiveaway(client, gw).catch(() => {});
+      }
+    }
+  }, 20000);
+}
+
+async function handleGiveawayCommand(interaction) {
+  const sub = interaction.options.getSubcommand(true);
+
+  if (sub === 'start') {
+    const prize = interaction.options.getString('hadiah', true).trim();
+    const minutes = interaction.options.getInteger('durasi_menit', true);
+    const winnerCount = interaction.options.getInteger('pemenang') || 1;
+    const channel = interaction.options.getChannel('channel') || interaction.channel;
+
+    const endsAt = new Date(Date.now() + minutes * 60 * 1000).toISOString();
+    const tempGw = createGiveaway({
+      guildId: interaction.guildId,
+      channelId: channel.id,
+      messageId: 'pending',
+      prize,
+      winnerCount,
+      endsAt,
+      hostId: interaction.user.id,
+    });
+
+    const msg = await channel.send({
+      embeds: [buildGiveawayEmbed(tempGw)],
+      components: buildGiveawayButtons(tempGw),
+    });
+    updateGiveaway(tempGw.id, { messageId: msg.id });
+
+    return safeReply(interaction, {
+      content: `✅ Giveaway **${prize}** (\`${tempGw.id}\`) dimulai di <#${channel.id}> selama **${minutes} menit**!`,
+      ephemeral: true,
+    });
+  }
+
+  if (sub === 'reroll') {
+    const gwId = interaction.options.getString('giveaway_id', true).trim().toUpperCase();
+    const gw = getGiveawayById(gwId);
+    if (!gw || gw.guildId !== interaction.guildId) {
+      return safeReply(interaction, { content: `Giveaway \`${gwId}\` tidak ditemukan.`, ephemeral: true });
+    }
+    if (gw.participants.length === 0) {
+      return safeReply(interaction, { content: 'Tidak ada peserta untuk di-reroll.', ephemeral: true });
+    }
+    const winners = pickRandomWinners(gw.participants, gw.winnerCount);
+    updateGiveaway(gw.id, { ended: true, winners });
+    return safeReply(interaction, {
+      content: `🎉 Pemenang baru (Reroll \`${gw.id}\`) untuk **${gw.prize}**: ${winners.map((u) => `<@${u}>`).join(', ')}!`,
+    });
+  }
+}
+
+async function handleGiveawayButton(interaction) {
+  if (!interaction.customId.startsWith('gw_join:')) return false;
+
+  const gwId = interaction.customId.split(':')[1];
+  const res = toggleGiveawayParticipant(gwId, interaction.user.id);
+  if (!res) {
+    await safeReply(interaction, { content: 'Giveaway tidak ditemukan.', ephemeral: true });
+    return true;
+  }
+  if (res.ended) {
+    await safeReply(interaction, { content: 'Giveaway ini sudah berakhir.', ephemeral: true });
+    return true;
+  }
+
+  await interaction.message
+    .edit({ embeds: [buildGiveawayEmbed(res.giveaway)], components: buildGiveawayButtons(res.giveaway) })
+    .catch(() => {});
+
+  await safeReply(interaction, {
+    content: res.joined
+      ? `✅ Kamu berhasil terdaftar di giveaway **${res.giveaway.prize}**!`
+      : `➖ Kamu keluar dari giveaway **${res.giveaway.prize}**.`,
+    ephemeral: true,
+  });
+  return true;
+}
+
+// ==========================================
+// 5. LIVE SERVER COUNTER (/setup-counter)
+// ==========================================
+const lastCounterUpdate = new Map();
+
+async function updateServerCounters(guild, force = false) {
+  const settings = getGuildSettings(guild.id);
+  if (!settings.counterEnabled) return;
+
+  // Hormati rate limit Discord (maks 2 rename channel per 10 menit)
+  const now = Date.now();
+  const last = lastCounterUpdate.get(guild.id) || 0;
+  if (!force && now - last < 5 * 60 * 1000) return;
+  lastCounterUpdate.set(guild.id, now);
+
+  if (settings.counterMembersChannelId) {
+    const ch = await guild.channels.fetch(settings.counterMembersChannelId).catch(() => null);
+    const targetName = `👥 Members: ${guild.memberCount}`;
+    if (ch && ch.name !== targetName) await ch.setName(targetName).catch(() => {});
+  }
+
+  if (settings.counterBoostsChannelId) {
+    const ch = await guild.channels.fetch(settings.counterBoostsChannelId).catch(() => null);
+    const targetName = `🚀 Boosts: ${guild.premiumSubscriptionCount || 0}`;
+    if (ch && ch.name !== targetName) await ch.setName(targetName).catch(() => {});
+  }
+}
+
+async function handleSetupCounter(interaction) {
+  const aktif = interaction.options.getBoolean('aktif', true);
+  await interaction.deferReply({ ephemeral: true });
+
+  if (!aktif) {
+    updateGuildSettings(interaction.guildId, { counterEnabled: false });
+    return safeReply(interaction, { content: 'Live Server Counter dinonaktifkan.', ephemeral: true });
+  }
+
+  const guild = interaction.guild;
+  const everyoneId = guild.roles.everyone.id;
+  const settings = getGuildSettings(guild.id);
+
+  let membersCh = settings.counterMembersChannelId
+    ? await guild.channels.fetch(settings.counterMembersChannelId).catch(() => null)
+    : null;
+  let boostsCh = settings.counterBoostsChannelId
+    ? await guild.channels.fetch(settings.counterBoostsChannelId).catch(() => null)
+    : null;
+
+  if (!membersCh) {
+    membersCh = await guild.channels.create({
+      name: `👥 Members: ${guild.memberCount}`,
+      type: ChannelType.GuildVoice,
+      position: 0,
+      permissionOverwrites: [
+        { id: everyoneId, allow: [PermissionFlagsBits.ViewChannel], deny: [PermissionFlagsBits.Connect] },
+      ],
+    });
+  }
+
+  if (!boostsCh) {
+    boostsCh = await guild.channels.create({
+      name: `🚀 Boosts: ${guild.premiumSubscriptionCount || 0}`,
+      type: ChannelType.GuildVoice,
+      position: 1,
+      permissionOverwrites: [
+        { id: everyoneId, allow: [PermissionFlagsBits.ViewChannel], deny: [PermissionFlagsBits.Connect] },
+      ],
+    });
+  }
+
+  updateGuildSettings(guild.id, {
+    counterEnabled: true,
+    counterMembersChannelId: membersCh.id,
+    counterBoostsChannelId: boostsCh.id,
+  });
+
+  await updateServerCounters(guild, true);
+  await safeReply(interaction, {
+    content: `✅ **Live Server Counter** aktif!\n• <#${membersCh.id}>\n• <#${boostsCh.id}>`,
+    ephemeral: true,
+  });
+}
+
+module.exports = {
+  handleFaqPanel,
+  handleFaqSelect,
+  handleRolePanel,
+  handleSelfRoleButton,
+  handleAnnounce,
+  handleAnnounceModal,
+  handleGiveawayCommand,
+  handleGiveawayButton,
+  startGiveawayScheduler,
+  handleSetupCounter,
+  updateServerCounters,
+};
