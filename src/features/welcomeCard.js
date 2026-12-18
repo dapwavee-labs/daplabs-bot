@@ -26,22 +26,26 @@ async function generateWelcomeCardBuffer(member, welcomeCfg) {
   const bgColor = isValidHexColor(welcomeCfg.bgColor) ? welcomeCfg.bgColor : '#052e16';
   const accent = isValidHexColor(welcomeCfg.accentColor) ? welcomeCfg.accentColor : '#22c55e';
 
-  // Background gambar Paw Patrol Lookout Tower (aspect-ratio cover)
+  // Background gambar Paw Patrol Lookout Tower (aspect-ratio cover + sedikit blur)
   try {
     const bgImg = await loadImage(BG_PATH);
-    const scale = Math.max(width / bgImg.width, height / bgImg.height);
+    const pad = 16; // Sedikit lebih besar agar tepi blur tidak transparan
+    const scale = Math.max((width + pad * 2) / bgImg.width, (height + pad * 2) / bgImg.height);
     const drawW = bgImg.width * scale;
     const drawH = bgImg.height * scale;
     const drawX = (width - drawW) / 2;
     const drawY = (height - drawH) / 2;
-    ctx.drawImage(bgImg, drawX, drawY, drawW, drawH);
 
-    // Gradient scrim hijau gelap dari kiri ke kanan agar teks terbaca jelas & tower di kanan tetap terang
+    ctx.save();
+    ctx.filter = 'blur(4px)';
+    ctx.drawImage(bgImg, drawX, drawY, drawW, drawH);
+    ctx.restore();
+
+    // Overlay hijau gelap lebih pekat agar teks super jelas terbaca
     const scrim = ctx.createLinearGradient(0, 0, width, 0);
-    scrim.addColorStop(0, 'rgba(5, 46, 22, 0.84)');
-    scrim.addColorStop(0.55, 'rgba(6, 78, 59, 0.56)');
-    scrim.addColorStop(0.82, 'rgba(5, 46, 22, 0.12)');
-    scrim.addColorStop(1, 'rgba(5, 46, 22, 0.04)');
+    scrim.addColorStop(0, 'rgba(5, 46, 22, 0.90)');
+    scrim.addColorStop(0.55, 'rgba(6, 78, 59, 0.74)');
+    scrim.addColorStop(1, 'rgba(5, 46, 22, 0.45)');
     ctx.fillStyle = scrim;
     ctx.fillRect(0, 0, width, height);
   } catch {
@@ -95,22 +99,28 @@ async function generateWelcomeCardBuffer(member, welcomeCfg) {
     ctx.fill();
   }
 
-  // Text section
+  // Text section dengan shadow tipis agar kontras maksimal
   const textX = 290;
   const title = (welcomeCfg.title || 'WELCOME').toUpperCase().slice(0, 32);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 2;
 
   ctx.fillStyle = accent;
   ctx.font = 'bold 26px sans-serif';
   ctx.fillText(title, textX, 108);
 
   const displayName = member.user.globalName || member.user.username;
-  ctx.fillStyle = '#f8fafc';
+  ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 46px sans-serif';
   ctx.fillText(displayName.slice(0, 22), textX, 168);
 
-  ctx.fillStyle = '#94a3b8';
+  ctx.fillStyle = '#e2e8f0';
   ctx.font = '24px sans-serif';
   ctx.fillText(`@${member.user.username}  •  ${member.guild.name}`, textX, 208);
+  ctx.restore();
 
   // Member count pill
   const badgeText = `Member #${member.guild.memberCount}`;
