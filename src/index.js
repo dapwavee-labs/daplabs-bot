@@ -22,6 +22,44 @@ const {
   handleBeliscTest,
   startBeliscPolling,
 } = require('./features/belisc');
+const { handleHelp, handleHelpButton } = require('./features/dapcode/help');
+const {
+  handleProducts,
+  handleProductDetail,
+  handleProductAutocomplete,
+  handleMyProducts,
+  handleProductButtons,
+} = require('./features/dapcode/products');
+const {
+  handleSetupDapcode,
+  handleVerify,
+  handleVerifySelect,
+  handleVerifyModalSubmit,
+  handleVerifyButtons,
+} = require('./features/dapcode/verify');
+const {
+  handleUpdates,
+  handleChangelog,
+  handleUpdateButtons,
+} = require('./features/dapcode/updates');
+const {
+  handleSupport,
+  handleSupportSelect,
+  handleSupportModal,
+  handleSupportButtons,
+  handleBugReport,
+  handleDocumentation,
+  handleDownload,
+} = require('./features/dapcode/support');
+const {
+  handleSuggest,
+  handleSuggestButtons,
+  handleFeedback,
+} = require('./features/dapcode/community');
+const {
+  handleAdminCommand,
+  handleAdminButtons,
+} = require('./features/dapcode/admin');
 const { getGuildConfig } = require('./configStore');
 
 const token = process.env.DISCORD_TOKEN;
@@ -63,11 +101,48 @@ client.on(Events.GuildMemberAdd, async (member) => {
   }
 });
 
-// Handler Slash Commands & Modal
+// Handler Slash Commands, Autocomplete, Buttons, Select Menus & Modals
 client.on(Events.InteractionCreate, async (interaction) => {
   try {
+    if (interaction.isAutocomplete()) {
+      const autoCommands = [
+        'product',
+        'updates',
+        'changelog',
+        'bugreport',
+        'documentation',
+        'download',
+        'suggest',
+        'feedback',
+        'admin',
+      ];
+      if (autoCommands.includes(interaction.commandName)) {
+        await handleProductAutocomplete(interaction);
+      }
+      return;
+    }
+
+    if (interaction.isButton()) {
+      if (await handleHelpButton(interaction)) return;
+      if (await handleProductButtons(interaction)) return;
+      if (await handleVerifyButtons(interaction)) return;
+      if (await handleUpdateButtons(interaction)) return;
+      if (await handleSupportButtons(interaction)) return;
+      if (await handleSuggestButtons(interaction)) return;
+      if (await handleAdminButtons(interaction)) return;
+      return;
+    }
+
+    if (interaction.isStringSelectMenu()) {
+      if (await handleVerifySelect(interaction)) return;
+      if (await handleSupportSelect(interaction)) return;
+      return;
+    }
+
     if (interaction.isModalSubmit()) {
-      await handlePermissionModalSubmit(interaction);
+      if (await handlePermissionModalSubmit(interaction)) return;
+      if (await handleVerifyModalSubmit(interaction)) return;
+      if (await handleSupportModal(interaction)) return;
       return;
     }
 
@@ -107,15 +182,61 @@ client.on(Events.InteractionCreate, async (interaction) => {
       case 'belisc-test':
         await handleBeliscTest(interaction);
         break;
+      case 'help':
+        await handleHelp(interaction);
+        break;
+      case 'products':
+        await handleProducts(interaction);
+        break;
+      case 'product':
+        await handleProductDetail(interaction);
+        break;
+      case 'verify':
+        await handleVerify(interaction);
+        break;
+      case 'myproducts':
+        await handleMyProducts(interaction);
+        break;
+      case 'setup-dapcode':
+        await handleSetupDapcode(interaction);
+        break;
+      case 'updates':
+        await handleUpdates(interaction);
+        break;
+      case 'changelog':
+        await handleChangelog(interaction);
+        break;
+      case 'support':
+        await handleSupport(interaction);
+        break;
+      case 'bugreport':
+        await handleBugReport(interaction);
+        break;
+      case 'documentation':
+        await handleDocumentation(interaction);
+        break;
+      case 'download':
+        await handleDownload(interaction);
+        break;
+      case 'suggest':
+        await handleSuggest(interaction);
+        break;
+      case 'feedback':
+        await handleFeedback(interaction);
+        break;
+      case 'admin':
+        await handleAdminCommand(interaction);
+        break;
       default:
         break;
     }
   } catch (err) {
+    if (err?.code === 10062 || err?.code === 40060) return;
     console.error('[Interaction] Error:', err);
     const msg = 'Terjadi kesalahan saat menjalankan command.';
     if (interaction.deferred || interaction.replied) {
       await interaction.editReply(msg).catch(() => {});
-    } else {
+    } else if (interaction.isRepliable?.()) {
       await interaction.reply({ content: msg, ephemeral: true }).catch(() => {});
     }
   }

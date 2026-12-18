@@ -1,0 +1,509 @@
+const fs = require('fs');
+const path = require('path');
+
+const DATA_DIR = path.join(__dirname, '..', 'data');
+const DB_FILE = path.join(DATA_DIR, 'dapcode.json');
+
+const DEFAULT_PRODUCTS = [
+  {
+    id: 'restoflow',
+    name: 'RestoFlow',
+    shortDescription: 'Sistem manajemen restoran, POS kasir, dapur (KDS), dan laporan penjualan modern.',
+    description:
+      'RestoFlow adalah source code aplikasi manajemen restoran lengkap untuk operasional kasir (POS), pesanan meja/QR, kitchen display, manajemen stok, hingga laporan keuangan harian secara real-time.',
+    price: 250000,
+    currency: 'IDR',
+    version: '1.0.0',
+    status: 'active', // active | disabled | coming_soon
+    features: [
+      'POS Kasir & Multi-Payment (QRIS, Tunai, Transfer)',
+      'Manajemen Meja & Order Dapur Real-Time',
+      'Laporan Penjualan & Rekap Shift Otomatis',
+      'Manajemen Role Staff (Owner, Kasir, Kitchen)',
+    ],
+    techStack: ['Node.js', 'React / Next.js', 'Tailwind CSS', 'PostgreSQL / MySQL'],
+    marketplaceUrl: 'https://belisc.com',
+    docsUrl: null,
+    roleId: null,
+    categoryId: null,
+    channelId: null,
+    docsRestricted: true,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+];
+
+function createEmptyDb() {
+  return {
+    products: DEFAULT_PRODUCTS,
+    ownerships: [], // { id, guildId, userId, productId, orderId, verifiedAt, grantedBy }
+    verifications: [], // { id, guildId, userId, username, productId, orderId, status, submittedAt, processedBy, processedAt, reason }
+    releases: [], // { id, productId, version, releaseType, added, changed, fixed, removed, notes, releasedAt, releasedBy }
+    tickets: [],
+    suggestions: [],
+    bugReports: [],
+    feedbacks: [],
+    auditLogs: [], // { id, guildId, action, actorId, targetId, details, timestamp }
+    guildSettings: {}, // { [guildId]: { staffChannelId, customerRoleId, suggestionsChannelId, changelogChannelId, ticketCategoryId } }
+  };
+}
+
+function ensureDb() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(DB_FILE)) {
+    fs.writeFileSync(DB_FILE, JSON.stringify(createEmptyDb(), null, 2), 'utf8');
+  }
+}
+
+function loadDb() {
+  ensureDb();
+  try {
+    const raw = fs.readFileSync(DB_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    const base = createEmptyDb();
+    return {
+      ...base,
+      ...parsed,
+      products: Array.isArray(parsed.products) && parsed.products.length > 0 ? parsed.products : base.products,
+      ownerships: Array.isArray(parsed.ownerships) ? parsed.ownerships : [],
+      verifications: Array.isArray(parsed.verifications) ? parsed.verifications : [],
+      releases: Array.isArray(parsed.releases) ? parsed.releases : [],
+      tickets: Array.isArray(parsed.tickets) ? parsed.tickets : [],
+      suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
+      bugReports: Array.isArray(parsed.bugReports) ? parsed.bugReports : [],
+      feedbacks: Array.isArray(parsed.feedbacks) ? parsed.feedbacks : [],
+      auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+      guildSettings: parsed.guildSettings && typeof parsed.guildSettings === 'object' ? parsed.guildSettings : {},
+    };
+  } catch {
+    return createEmptyDb();
+  }
+}
+
+function saveDb(db) {
+  ensureDb();
+  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf8');
+}
+
+function generateId(prefix) {
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  const ts = Date.now().toString(36).slice(-4).toUpperCase();
+  return `${prefix}-${ts}${rand}`;
+}
+
+function getGuildSettings(guildId) {
+  const db = loadDb();
+  return (
+    db.guildSettings[guildId] || {
+      staffChannelId: null,
+      customerRoleId: null,
+      suggestionsChannelId: null,
+      changelogChannelId: null,
+      ticketCategoryId: null,
+    }
+  );
+}
+
+function updateGuildSettings(guildId, patch) {
+  const db = loadDb();
+  const current = db.guildSettings[guildId] || {
+    staffChannelId: null,
+    customerRoleId: null,
+    suggestionsChannelId: null,
+    changelogChannelId: null,
+    ticketCategoryId: null,
+  };
+  db.guildSettings[guildId] = { ...current, ...patch };
+  saveDb(db);
+  return db.guildSettings[guildId];
+}
+
+function listProducts({ includeDisabled = false } = {}) {
+  const db = loadDb();
+  return includeDisabled
+    ? db.products
+    : db.products.filter((p) => p.status !== 'disabled');
+}
+
+function findProduct(query) {
+  if (!query) return null;
+  const q = String(query).trim().toLowerCase();
+  const db = loadDb();
+  return (
+    db.products.find((p) => p.id.toLowerCase() === q) ||
+    db.products.find((p) => p.name.toLowerCase() === q) ||
+    db.products.find((p) => p.name.toLowerCase().includes(q)) ||
+    null
+  );
+}
+
+function getUserOwnerships(guildId, userId) {
+  const db = loadDb();
+  return db.ownerships.filter((o) => o.guildId === guildId && o.userId === userId);
+}
+
+function hasOwnership(guildId, userId, productId) {
+  return getUserOwnerships(guildId, userId).some((o) => o.productId === productId);
+}
+
+function grantOwnership({ guildId, userId, productId, orderId = null, grantedBy = 'system' }) {
+  const db = loadDb();
+  const existing = db.ownerships.find(
+    (o) => o.guildId === guildId && o.userId === userId && o.productId === productId
+  );
+  if (existing) return existing;
+
+  const record = {
+    id: generateId('OWN'),
+    guildId,
+    userId,
+    productId,
+    orderId,
+    verifiedAt: new Date().toISOString(),
+    grantedBy,
+  };
+  db.ownerships.push(record);
+  saveDb(db);
+  return record;
+}
+
+function findOrderUsage(orderId) {
+  const normalized = String(orderId).trim().toUpperCase();
+  const db = loadDb();
+  return db.verifications.find(
+    (v) =>
+      v.orderId.toUpperCase() === normalized &&
+      (v.status === 'Pending' || v.status === 'Approved')
+  );
+}
+
+function createVerification({ guildId, userId, username, productId, orderId }) {
+  const db = loadDb();
+  const normalizedOrder = String(orderId).trim();
+  const record = {
+    id: generateId('VER'),
+    guildId,
+    userId,
+    username,
+    productId,
+    orderId: normalizedOrder,
+    status: 'Pending',
+    submittedAt: new Date().toISOString(),
+    processedBy: null,
+    processedAt: null,
+    reason: null,
+  };
+  db.verifications.push(record);
+  saveDb(db);
+  return record;
+}
+
+function getVerificationById(verificationId) {
+  const db = loadDb();
+  return db.verifications.find((v) => v.id === verificationId) || null;
+}
+
+function updateVerificationStatus(verificationId, { status, processedBy, reason = null }) {
+  const db = loadDb();
+  const idx = db.verifications.findIndex((v) => v.id === verificationId);
+  if (idx === -1) return { ok: false, error: 'NOT_FOUND' };
+  if (db.verifications[idx].status !== 'Pending') {
+    return { ok: false, error: 'ALREADY_PROCESSED', record: db.verifications[idx] };
+  }
+
+  db.verifications[idx] = {
+    ...db.verifications[idx],
+    status,
+    processedBy,
+    processedAt: new Date().toISOString(),
+    reason,
+  };
+  saveDb(db);
+  return { ok: true, record: db.verifications[idx] };
+}
+
+function addAuditLog({ guildId, action, actorId, targetId = null, details = '' }) {
+  const db = loadDb();
+  db.auditLogs.push({
+    id: generateId('AUD'),
+    guildId,
+    action,
+    actorId,
+    targetId,
+    details,
+    timestamp: new Date().toISOString(),
+  });
+  if (db.auditLogs.length > 500) {
+    db.auditLogs = db.auditLogs.slice(-500);
+  }
+  saveDb(db);
+}
+
+function formatRupiah(amount) {
+  if (typeof amount !== 'number') return String(amount || '—');
+  return `Rp ${amount.toLocaleString('id-ID')}`;
+}
+
+function addProduct(productData) {
+  const db = loadDb();
+  const id = String(productData.id || productData.name)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  if (db.products.some((p) => p.id === id)) {
+    return { ok: false, error: 'DUPLICATE_ID' };
+  }
+
+  const now = new Date().toISOString();
+  const product = {
+    id,
+    name: productData.name.trim(),
+    shortDescription: productData.shortDescription || productData.description || 'Produk digital DapCode.',
+    description: productData.description || productData.shortDescription || 'Produk digital DapCode.',
+    price: Number(productData.price) || 0,
+    currency: 'IDR',
+    version: productData.version || '1.0.0',
+    status: 'active',
+    features: Array.isArray(productData.features) ? productData.features : [],
+    techStack: Array.isArray(productData.techStack) ? productData.techStack : [],
+    marketplaceUrl: productData.marketplaceUrl || 'https://belisc.com',
+    docsUrl: productData.docsUrl || null,
+    roleId: productData.roleId || null,
+    categoryId: productData.categoryId || null,
+    channelId: productData.channelId || null,
+    docsRestricted: productData.docsRestricted !== false,
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.products.push(product);
+  saveDb(db);
+  return { ok: true, product };
+}
+
+function editProduct(productId, patch) {
+  const db = loadDb();
+  const idx = db.products.findIndex((p) => p.id === productId);
+  if (idx === -1) return { ok: false, error: 'NOT_FOUND' };
+  db.products[idx] = {
+    ...db.products[idx],
+    ...patch,
+    updatedAt: new Date().toISOString(),
+  };
+  saveDb(db);
+  return { ok: true, product: db.products[idx] };
+}
+
+function revokeOwnership(guildId, userId, productId) {
+  const db = loadDb();
+  const before = db.ownerships.length;
+  db.ownerships = db.ownerships.filter(
+    (o) => !(o.guildId === guildId && o.userId === userId && o.productId === productId)
+  );
+  if (db.ownerships.length === before) return false;
+  saveDb(db);
+  return true;
+}
+
+function listVerifications(guildId, { status = null, limit = 15 } = {}) {
+  const db = loadDb();
+  let list = db.verifications.filter((v) => v.guildId === guildId);
+  if (status) list = list.filter((v) => v.status === status);
+  return list.slice(-limit).reverse();
+}
+
+function createRelease(releaseData) {
+  const db = loadDb();
+  const record = {
+    id: generateId('REL'),
+    productId: releaseData.productId,
+    version: releaseData.version,
+    releaseType: releaseData.releaseType || 'Minor',
+    added: releaseData.added || '',
+    changed: releaseData.changed || '',
+    fixed: releaseData.fixed || '',
+    removed: releaseData.removed || '',
+    notes: releaseData.notes || '',
+    releasedAt: new Date().toISOString(),
+    releasedBy: releaseData.releasedBy,
+  };
+  db.releases.push(record);
+
+  const pIdx = db.products.findIndex((p) => p.id === releaseData.productId);
+  if (pIdx !== -1) {
+    db.products[pIdx].version = releaseData.version;
+    db.products[pIdx].updatedAt = record.releasedAt;
+  }
+
+  saveDb(db);
+  return record;
+}
+
+function listReleases({ productId = null } = {}) {
+  const db = loadDb();
+  let list = db.releases;
+  if (productId) list = list.filter((r) => r.productId === productId);
+  return [...list].reverse();
+}
+
+function createTicket({ guildId, channelId, userId, category, productId = null, subject, description }) {
+  const db = loadDb();
+  const record = {
+    id: generateId('TKT'),
+    guildId,
+    channelId,
+    userId,
+    category,
+    productId,
+    subject,
+    description,
+    status: 'Open', // Open | Claimed | Closed
+    assignedStaffId: null,
+    createdAt: new Date().toISOString(),
+    closedAt: null,
+    closedBy: null,
+  };
+  db.tickets.push(record);
+  saveDb(db);
+  return record;
+}
+
+function getTicketById(ticketId) {
+  const db = loadDb();
+  return db.tickets.find((t) => t.id === ticketId) || null;
+}
+
+function getTicketByChannel(channelId) {
+  const db = loadDb();
+  return db.tickets.find((t) => t.channelId === channelId) || null;
+}
+
+function getUserOpenTickets(guildId, userId) {
+  const db = loadDb();
+  return db.tickets.filter(
+    (t) => t.guildId === guildId && t.userId === userId && t.status !== 'Closed'
+  );
+}
+
+function updateTicket(ticketId, patch) {
+  const db = loadDb();
+  const idx = db.tickets.findIndex((t) => t.id === ticketId);
+  if (idx === -1) return null;
+  db.tickets[idx] = { ...db.tickets[idx], ...patch };
+  saveDb(db);
+  return db.tickets[idx];
+}
+
+function listTickets(guildId, { status = null } = {}) {
+  const db = loadDb();
+  let list = db.tickets.filter((t) => t.guildId === guildId);
+  if (status) list = list.filter((t) => t.status === status);
+  return list.reverse();
+}
+
+function createBugReport({ guildId, userId, productId, title, description, steps, expected }) {
+  const db = loadDb();
+  const record = {
+    id: generateId('BUG'),
+    guildId,
+    userId,
+    productId,
+    title,
+    description,
+    steps,
+    expected,
+    status: 'Open', // Open | Investigating | Fixed | Closed
+    createdAt: new Date().toISOString(),
+  };
+  db.bugReports.push(record);
+  saveDb(db);
+  return record;
+}
+
+function createSuggestion({ guildId, userId, category, productId = null, title, description }) {
+  const db = loadDb();
+  const record = {
+    id: generateId('SUG'),
+    guildId,
+    userId,
+    category,
+    productId,
+    title,
+    description,
+    upvotes: [],
+    createdAt: new Date().toISOString(),
+  };
+  db.suggestions.push(record);
+  saveDb(db);
+  return record;
+}
+
+function toggleSuggestionUpvote(suggestionId, userId) {
+  const db = loadDb();
+  const idx = db.suggestions.findIndex((s) => s.id === suggestionId);
+  if (idx === -1) return null;
+  const votes = db.suggestions[idx].upvotes || [];
+  const hasVoted = votes.includes(userId);
+  if (hasVoted) {
+    return { alreadyVoted: true, suggestion: db.suggestions[idx] };
+  }
+  votes.push(userId);
+  db.suggestions[idx].upvotes = votes;
+  saveDb(db);
+  return { alreadyVoted: false, suggestion: db.suggestions[idx] };
+}
+
+function createFeedback({ guildId, userId, productId, rating, feedback, featureRequest = null }) {
+  const db = loadDb();
+  const record = {
+    id: generateId('FBK'),
+    guildId,
+    userId,
+    productId,
+    rating,
+    feedback,
+    featureRequest,
+    createdAt: new Date().toISOString(),
+  };
+  db.feedbacks.push(record);
+  saveDb(db);
+  return record;
+}
+
+module.exports = {
+  loadDb,
+  saveDb,
+  generateId,
+  getGuildSettings,
+  updateGuildSettings,
+  listProducts,
+  findProduct,
+  addProduct,
+  editProduct,
+  getUserOwnerships,
+  hasOwnership,
+  grantOwnership,
+  revokeOwnership,
+  findOrderUsage,
+  createVerification,
+  getVerificationById,
+  updateVerificationStatus,
+  listVerifications,
+  createRelease,
+  listReleases,
+  createTicket,
+  getTicketById,
+  getTicketByChannel,
+  getUserOpenTickets,
+  updateTicket,
+  listTickets,
+  createBugReport,
+  createSuggestion,
+  toggleSuggestionUpvote,
+  createFeedback,
+  addAuditLog,
+  formatRupiah,
+};

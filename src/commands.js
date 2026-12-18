@@ -195,6 +195,283 @@ const commandBuilders = [
         .setDescription('true = Kunci server, false = Buka kembali')
         .setRequired(true)
     ),
+
+  // === PHASE 1: DAPCODE ASSISTANT CORE COMMANDS ===
+  // 11. /help
+  new SlashCommandBuilder()
+    .setName('help')
+    .setDescription('Panduan penggunaan DapCode Assistant berdasarkan kategori'),
+
+  // 12. /products
+  new SlashCommandBuilder()
+    .setName('products')
+    .setDescription('Menampilkan katalog produk digital & source code DapCode'),
+
+  // 13. /product name:[produk]
+  new SlashCommandBuilder()
+    .setName('product')
+    .setDescription('Menampilkan informasi lengkap sebuah produk DapCode')
+    .addStringOption((opt) =>
+      opt
+        .setName('name')
+        .setDescription('Pilih nama produk')
+        .setAutocomplete(true)
+        .setRequired(true)
+    ),
+
+  // 14. /verify
+  new SlashCommandBuilder()
+    .setName('verify')
+    .setDescription('Ajukan verifikasi pembelian produk BeliSC untuk membuka akses'),
+
+  // 15. /myproducts
+  new SlashCommandBuilder()
+    .setName('myproducts')
+    .setDescription('Menampilkan daftar produk DapCode yang sudah kamu miliki'),
+
+  // 16. /setup-dapcode (konfigurasi channel & role DapCode Assistant)
+  new SlashCommandBuilder()
+    .setName('setup-dapcode')
+    .setDescription('Atur channel staf, role Customer, suggestions, changelog, & kategori tiket')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((opt) =>
+      opt
+        .setName('staff_channel')
+        .setDescription('Channel privat staf untuk menerima pengajuan verifikasi & bug report')
+        .addChannelTypes(ChannelType.GuildText)
+        .setRequired(false)
+    )
+    .addRoleOption((opt) =>
+      opt
+        .setName('customer_role')
+        .setDescription('Role Customer yang otomatis diberikan saat verifikasi disetujui')
+        .setRequired(false)
+    )
+    .addChannelOption((opt) =>
+      opt
+        .setName('suggestions_channel')
+        .setDescription('Channel publik untuk memublikasikan saran (/suggest)')
+        .addChannelTypes(ChannelType.GuildText)
+        .setRequired(false)
+    )
+    .addChannelOption((opt) =>
+      opt
+        .setName('changelog_channel')
+        .setDescription('Channel public-changelog untuk ringkasan rilis produk')
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+        .setRequired(false)
+    )
+    .addChannelOption((opt) =>
+      opt
+        .setName('ticket_category')
+        .setDescription('Kategori tempat channel tiket privat dibuat')
+        .addChannelTypes(ChannelType.GuildCategory)
+        .setRequired(false)
+    ),
+
+  // === PHASE 2: PRODUCT UPDATES & CHANGELOG ===
+  new SlashCommandBuilder()
+    .setName('updates')
+    .setDescription('Melihat pembaruan produk terbaru dari DapCode')
+    .addStringOption((opt) =>
+      opt.setName('product').setDescription('Filter berdasarkan produk (opsional)').setAutocomplete(true).setRequired(false)
+    ),
+
+  new SlashCommandBuilder()
+    .setName('changelog')
+    .setDescription('Menampilkan riwayat perubahan (Semantic Versioning) suatu produk')
+    .addStringOption((opt) =>
+      opt.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true)
+    ),
+
+  // === PHASE 3: CUSTOMER SUPPORT ===
+  new SlashCommandBuilder()
+    .setName('support')
+    .setDescription('Buat tiket bantuan privat bersama tim staf DapCode'),
+
+  new SlashCommandBuilder()
+    .setName('bugreport')
+    .setDescription('Laporkan bug produk secara privat ke tim staf')
+    .addStringOption((opt) => opt.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true))
+    .addStringOption((opt) => opt.setName('title').setDescription('Judul singkat bug').setRequired(true))
+    .addStringOption((opt) => opt.setName('description').setDescription('Penjelasan bug').setRequired(true))
+    .addStringOption((opt) => opt.setName('steps').setDescription('Langkah untuk mereproduksi bug').setRequired(true))
+    .addStringOption((opt) => opt.setName('expected').setDescription('Hasil yang seharusnya terjadi').setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('documentation')
+    .setDescription('Menampilkan panduan & dokumentasi resmi produk')
+    .addStringOption((opt) => opt.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('download')
+    .setDescription('Menampilkan informasi download resmi produk yang kamu miliki')
+    .addStringOption((opt) => opt.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true)),
+
+  // === PHASE 4: COMMUNITY ===
+  new SlashCommandBuilder()
+    .setName('suggest')
+    .setDescription('Kirim saran fitur atau produk ke komunitas')
+    .addStringOption((opt) =>
+      opt
+        .setName('category')
+        .setDescription('Kategori saran')
+        .setRequired(true)
+        .addChoices(
+          { name: 'Fitur Produk', value: 'Fitur Produk' },
+          { name: 'Produk Baru', value: 'Produk Baru' },
+          { name: 'Server / Komunitas', value: 'Server / Komunitas' }
+        )
+    )
+    .addStringOption((opt) => opt.setName('title').setDescription('Judul saran').setRequired(true))
+    .addStringOption((opt) => opt.setName('description').setDescription('Detail saran').setRequired(true))
+    .addStringOption((opt) => opt.setName('product').setDescription('Produk terkait (opsional)').setAutocomplete(true).setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('feedback')
+    .setDescription('Kirim rating (1–5) dan ulasan untuk produk yang kamu miliki')
+    .addStringOption((opt) => opt.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true))
+    .addIntegerOption((opt) => opt.setName('rating').setDescription('Rating 1 sampai 5').setMinValue(1).setMaxValue(5).setRequired(true))
+    .addStringOption((opt) => opt.setName('feedback').setDescription('Ulasan kamu tentang produk').setRequired(true))
+    .addStringOption((opt) => opt.setName('feature_request').setDescription('Permintaan fitur tambahan (opsional)').setRequired(false)),
+
+  // === PHASE 2 & 5: ADMIN OPERATIONS ===
+  new SlashCommandBuilder()
+    .setName('admin')
+    .setDescription('Panel command admin DapCode Assistant')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommandGroup((group) =>
+      group
+        .setName('product')
+        .setDescription('Kelola katalog produk DapCode')
+        .addSubcommand((sub) =>
+          sub
+            .setName('add')
+            .setDescription('Tambah produk baru')
+            .addStringOption((o) => o.setName('name').setDescription('Nama produk').setRequired(true))
+            .addIntegerOption((o) => o.setName('price').setDescription('Harga (IDR)').setMinValue(0).setRequired(true))
+            .addStringOption((o) => o.setName('version').setDescription('Versi awal (contoh: 1.0.0)').setRequired(false))
+            .addStringOption((o) => o.setName('description').setDescription('Deskripsi produk').setRequired(false))
+            .addStringOption((o) => o.setName('marketplace_url').setDescription('Link BeliSC').setRequired(false))
+            .addRoleOption((o) => o.setName('role').setDescription('Role Discord khusus produk').setRequired(false))
+            .addChannelOption((o) => o.setName('category').setDescription('Kategori channel produk').addChannelTypes(ChannelType.GuildCategory).setRequired(false))
+        )
+        .addSubcommand((sub) =>
+          sub
+            .setName('edit')
+            .setDescription('Ubah informasi produk')
+            .addStringOption((o) => o.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true))
+            .addStringOption((o) => o.setName('name').setDescription('Nama baru').setRequired(false))
+            .addIntegerOption((o) => o.setName('price').setDescription('Harga baru (IDR)').setMinValue(0).setRequired(false))
+            .addStringOption((o) => o.setName('version').setDescription('Versi baru (semver)').setRequired(false))
+            .addStringOption((o) => o.setName('description').setDescription('Deskripsi baru').setRequired(false))
+            .addStringOption((o) => o.setName('marketplace_url').setDescription('Link BeliSC baru').setRequired(false))
+            .addStringOption((o) => o.setName('docs_url').setDescription('Link dokumentasi resmi').setRequired(false))
+            .addRoleOption((o) => o.setName('role').setDescription('Role Discord produk').setRequired(false))
+            .addChannelOption((o) => o.setName('category').setDescription('Kategori produk').addChannelTypes(ChannelType.GuildCategory).setRequired(false))
+            .addChannelOption((o) => o.setName('channel').setDescription('Channel pengumuman produk').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(false))
+            .addStringOption((o) =>
+              o.setName('status').setDescription('Status produk').addChoices(
+                { name: 'Active', value: 'active' },
+                { name: 'Coming Soon', value: 'coming_soon' },
+                { name: 'Disabled', value: 'disabled' }
+              ).setRequired(false)
+            )
+        )
+        .addSubcommand((sub) =>
+          sub
+            .setName('disable')
+            .setDescription('Nonaktifkan produk (tanpa menghapus kepemilikan)')
+            .addStringOption((o) => o.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true))
+        )
+        .addSubcommand((sub) => sub.setName('list').setDescription('Lihat semua produk (termasuk nonaktif)'))
+    )
+    .addSubcommandGroup((group) =>
+      group
+        .setName('verify')
+        .setDescription('Kelola pengajuan verifikasi pembelian')
+        .addSubcommand((sub) => sub.setName('pending').setDescription('Lihat semua pengajuan Pending'))
+        .addSubcommand((sub) =>
+          sub
+            .setName('approve')
+            .setDescription('Setujui verifikasi berdasarkan ID')
+            .addStringOption((o) => o.setName('verification_id').setDescription('Contoh: VER-XXXX').setRequired(true))
+        )
+        .addSubcommand((sub) =>
+          sub
+            .setName('reject')
+            .setDescription('Tolak verifikasi berdasarkan ID')
+            .addStringOption((o) => o.setName('verification_id').setDescription('Contoh: VER-XXXX').setRequired(true))
+            .addStringOption((o) => o.setName('reason').setDescription('Alasan penolakan').setRequired(true))
+        )
+        .addSubcommand((sub) => sub.setName('history').setDescription('Lihat riwayat verifikasi terbaru'))
+    )
+    .addSubcommandGroup((group) =>
+      group
+        .setName('role')
+        .setDescription('Kelola akses produk secara manual')
+        .addSubcommand((sub) =>
+          sub
+            .setName('grant')
+            .setDescription('Berikan akses produk ke pengguna')
+            .addUserOption((o) => o.setName('user').setDescription('Pengguna target').setRequired(true))
+            .addStringOption((o) => o.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true))
+            .addStringOption((o) => o.setName('reason').setDescription('Alasan pemberian akses').setRequired(true))
+        )
+        .addSubcommand((sub) =>
+          sub
+            .setName('revoke')
+            .setDescription('Cabut akses produk dari pengguna (dengan konfirmasi)')
+            .addUserOption((o) => o.setName('user').setDescription('Pengguna target').setRequired(true))
+            .addStringOption((o) => o.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true))
+            .addStringOption((o) => o.setName('reason').setDescription('Alasan pencabutan (wajib)').setRequired(true))
+        )
+    )
+    .addSubcommandGroup((group) =>
+      group
+        .setName('ticket')
+        .setDescription('Kelola tiket bantuan')
+        .addSubcommand((sub) => sub.setName('list').setDescription('Lihat semua tiket aktif'))
+        .addSubcommand((sub) =>
+          sub
+            .setName('assign')
+            .setDescription('Tugaskan staf ke tiket')
+            .addStringOption((o) => o.setName('ticket_id').setDescription('Contoh: TKT-XXXX').setRequired(true))
+            .addUserOption((o) => o.setName('staff').setDescription('Staf yang ditugaskan').setRequired(true))
+        )
+        .addSubcommand((sub) =>
+          sub
+            .setName('close')
+            .setDescription('Tutup tiket')
+            .addStringOption((o) => o.setName('ticket_id').setDescription('Contoh: TKT-XXXX').setRequired(true))
+        )
+        .addSubcommand((sub) =>
+          sub
+            .setName('reopen')
+            .setDescription('Buka kembali tiket yang ditutup')
+            .addStringOption((o) => o.setName('ticket_id').setDescription('Contoh: TKT-XXXX').setRequired(true))
+        )
+    )
+    .addSubcommand((sub) =>
+      sub
+        .setName('release')
+        .setDescription('Publikasikan update produk dengan preview')
+        .addStringOption((o) => o.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true))
+        .addStringOption((o) => o.setName('version').setDescription('Versi baru (semver, misal 1.1.0)').setRequired(true))
+        .addStringOption((o) =>
+          o.setName('release_type').setDescription('Jenis rilis').setRequired(true).addChoices(
+            { name: 'Major', value: 'Major' },
+            { name: 'Minor', value: 'Minor' },
+            { name: 'Patch / Hotfix', value: 'Patch' }
+          )
+        )
+        .addStringOption((o) => o.setName('added').setDescription('Fitur yang ditambahkan').setRequired(false))
+        .addStringOption((o) => o.setName('changed').setDescription('Perubahan yang dilakukan').setRequired(false))
+        .addStringOption((o) => o.setName('fixed').setDescription('Bug yang diperbaiki').setRequired(false))
+        .addStringOption((o) => o.setName('removed').setDescription('Fitur yang dihapus').setRequired(false))
+        .addStringOption((o) => o.setName('notes').setDescription('Catatan rilis tambahan').setRequired(false))
+    )
+    .addSubcommand((sub) => sub.setName('stats').setDescription('Lihat statistik lengkap DapCode Assistant')),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {
