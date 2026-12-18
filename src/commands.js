@@ -465,6 +465,21 @@ const commandBuilders = [
     .setName('test-donation')
     .setDescription('Kirim preview Tako.id Donation Card ke channel yang sudah diatur')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+
+  new SlashCommandBuilder()
+    .setName('donation-leaderboard')
+    .setDescription('Lihat papan peringkat donasi dari terbesar ke terkecil')
+    .addIntegerOption((o) =>
+      o.setName('jumlah').setDescription('Jumlah top donatur (1-20, default 10)').setMinValue(1).setMaxValue(20).setRequired(false)
+    ),
+
+  new SlashCommandBuilder()
+    .setName('donation-add')
+    .setDescription('[Admin] Catat donasi secara manual ke leaderboard')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption((o) => o.setName('nama').setDescription('Nama donatur').setRequired(true))
+    .addIntegerOption((o) => o.setName('nominal').setDescription('Nominal donasi (IDR, contoh: 100000)').setMinValue(1000).setRequired(true))
+    .addStringOption((o) => o.setName('pesan').setDescription('Pesan donasi (opsional)').setRequired(false)),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {

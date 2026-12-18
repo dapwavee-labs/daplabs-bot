@@ -1,5 +1,12 @@
 const { EmbedBuilder } = require('discord.js');
-const { getGuildSettings, updateGuildSettings, loadDb, formatRupiah } = require('../../dapcodeStore');
+const {
+  getGuildSettings,
+  updateGuildSettings,
+  loadDb,
+  recordDonation,
+  getDonationLeaderboard,
+  formatRupiah,
+} = require('../../dapcodeStore');
 const { safeReply } = require('../../utils/rateLimiter');
 
 // === 1. SERVER BOOST CARD ===
@@ -90,7 +97,7 @@ function normalizeTakoDonation(raw) {
   const message = String(raw.message || raw.note || raw.comment || '').trim();
   const createdAt = raw.created_at || raw.timestamp || new Date().toISOString();
 
-  return { donator, amountText, message, createdAt };
+  return { donator, numericAmount: Number.isFinite(numericAmount) ? numericAmount : 0, amountText, message, createdAt };
 }
 
 function buildDonationEmbed(donation) {
@@ -120,13 +127,22 @@ async function broadcastTakoDonation(client, rawPayload) {
   const db = loadDb();
   let delivered = 0;
 
-  for (const [, settings] of Object.entries(db.guildSettings || {})) {
+  for (const [guildId, settings] of Object.entries(db.guildSettings || {})) {
     if (!settings.donationChannelId || settings.donationEnabled === false) continue;
 
     const channel = await client.channels.fetch(settings.donationChannelId).catch(() => null);
     if (!channel || !channel.isTextBased()) continue;
 
     await channel.send({ embeds: [buildDonationEmbed(donation)] });
+    if (donation.numericAmount > 0) {
+      recordDonation({
+        guildId,
+        donator: donation.donator,
+        amount: donation.numericAmount,
+        message: donation.message,
+        source: 'tako.id',
+      });
+    }
     delivered += 1;
   }
 
@@ -188,6 +204,59 @@ async function handleTestDonation(interaction) {
   });
 }
 
+async function handleDonationLeaderboard(interaction) {
+  const limit = interaction.options.getInteger('jumlah') || 10;
+  const { entries, totalDonors, grandTotal } = getDonationLeaderboard(interaction.guildId, limit);
+
+  if (entries.length === 0) {
+    const empty = new EmbedBuilder()
+      .setColor('#64748b')
+      .setTitle('🏆 Donation Leaderboard')
+      .setDescription('Belum ada data donasi yang tercatat saat ini.\n\nSetiap donasi masuk dari **Tako.id** akan otomatis masuk ke papan peringkat ini!')
+      .setFooter({ text: 'DapCode Assistant • Tako.id' });
+    return safeReply(interaction, { embeds: [empty] });
+  }
+
+  const medals = ['🥇', '🥈', '🥉'];
+  const lines = entries.map((e, i) => {
+    const rank = medals[i] || `**#${i + 1}**`;
+    const times = e.count > 1 ? ` *(${e.count}x)*` : '';
+    return `${rank} **${e.donator}** — **${formatRupiah(e.totalAmount)}**${times}`;
+  });
+
+  const embed = new EmbedBuilder()
+    .setColor('#a855f7')
+    .setTitle('🏆 Top Donators — DapCode')
+    .setDescription(lines.join('\n'))
+    .addFields(
+      { name: 'Total Donatur', value: `${totalDonors} orang`, inline: true },
+      { name: 'Total Terkumpul', value: formatRupiah(grandTotal), inline: true }
+    )
+    .setFooter({ text: 'Diurutkan dari donasi terbesar • DapCode Assistant' })
+    .setTimestamp();
+
+  await safeReply(interaction, { embeds: [embed] });
+}
+
+async function handleDonationAdd(interaction) {
+  const donator = interaction.options.getString('nama', true).trim();
+  const amount = interaction.options.getInteger('nominal', true);
+  const message = interaction.options.getString('pesan') || '';
+
+  recordDonation({
+    guildId: interaction.guildId,
+    donator,
+    amount,
+    message,
+    source: 'manual',
+  });
+
+  await safeReply(interaction, {
+    content: `✅ Donasi **${donator}** sebesar **${formatRupiah(amount)}** berhasil dicatat ke leaderboard! Cek dengan \`/donation-leaderboard\`.`,
+    ephemeral: true,
+  });
+}
+
 module.exports = {
   sendBoostAnnouncement,
   handleSetupBoost,
@@ -195,4 +264,6 @@ module.exports = {
   broadcastTakoDonation,
   handleSetupDonation,
   handleTestDonation,
+  handleDonationLeaderboard,
+  handleDonationAdd,
 };

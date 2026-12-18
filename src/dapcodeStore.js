@@ -43,6 +43,7 @@ function createEmptyDb() {
     suggestions: [],
     bugReports: [],
     feedbacks: [],
+    donations: [], // { id, guildId, donator, amount, message, source, createdAt }
     auditLogs: [], // { id, guildId, action, actorId, targetId, details, timestamp }
     counters: { bug: 0, ticket: 0 },
     guildSettings: {}, // { [guildId]: { staffChannelId, customerRoleId, suggestionsChannelId, changelogChannelId, ticketCategoryId, bugPanelChannelId, bugPanelMessageId, bugLogChannelId, supportPanelChannelId, supportPanelMessageId, ticketLogChannelId } }
@@ -75,6 +76,7 @@ function loadDb() {
       suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
       bugReports: Array.isArray(parsed.bugReports) ? parsed.bugReports : [],
       feedbacks: Array.isArray(parsed.feedbacks) ? parsed.feedbacks : [],
+      donations: Array.isArray(parsed.donations) ? parsed.donations : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
       counters: parsed.counters && typeof parsed.counters === 'object' ? { bug: Number(parsed.counters.bug) || 0, ticket: Number(parsed.counters.ticket) || 0 } : { bug: 0, ticket: 0 },
       guildSettings: parsed.guildSettings && typeof parsed.guildSettings === 'object' ? parsed.guildSettings : {},
@@ -538,6 +540,48 @@ function createFeedback({ guildId, userId, productId, rating, feedback, featureR
   return record;
 }
 
+function recordDonation({ guildId, donator, amount, message = '', source = 'tako.id' }) {
+  const db = loadDb();
+  const numericAmount = Number(amount) || 0;
+  const record = {
+    id: generateId('DON'),
+    guildId,
+    donator: String(donator || 'Seseorang').trim(),
+    amount: numericAmount,
+    message,
+    source,
+    createdAt: new Date().toISOString(),
+  };
+  db.donations.push(record);
+  saveDb(db);
+  return record;
+}
+
+function getDonationLeaderboard(guildId, limit = 10) {
+  const db = loadDb();
+  const list = db.donations.filter((d) => d.guildId === guildId && d.amount > 0);
+  const map = new Map();
+
+  for (const d of list) {
+    const key = d.donator.toLowerCase();
+    const prev = map.get(key);
+    if (prev) {
+      prev.totalAmount += d.amount;
+      prev.count += 1;
+    } else {
+      map.set(key, { donator: d.donator, totalAmount: d.amount, count: 1 });
+    }
+  }
+
+  const sorted = [...map.values()].sort((a, b) => b.totalAmount - a.totalAmount);
+  const grandTotal = sorted.reduce((sum, item) => sum + item.totalAmount, 0);
+  return {
+    entries: sorted.slice(0, limit),
+    totalDonors: sorted.length,
+    grandTotal,
+  };
+}
+
 module.exports = {
   loadDb,
   saveDb,
@@ -573,6 +617,8 @@ module.exports = {
   createSuggestion,
   toggleSuggestionUpvote,
   createFeedback,
+  recordDonation,
+  getDonationLeaderboard,
   addAuditLog,
   formatRupiah,
 };
