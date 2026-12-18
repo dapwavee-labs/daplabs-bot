@@ -197,11 +197,23 @@ const commandBuilders = [
     ),
 ];
 
-async function registerCommands(token, clientId) {
+async function registerCommands(token, clientId, guildIds = []) {
   const rest = new REST({ version: '10' }).setToken(token);
   const body = commandBuilders.map((cmd) => cmd.toJSON());
+
+  // Daftarkan ke setiap server agar slash command muncul INSTAN (tanpa nunggu cache global Discord)
+  for (const guildId of guildIds) {
+    try {
+      await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body });
+      console.log(`[Commands] Berhasil daftar ${body.length} slash command (instan) di server ${guildId}.`);
+    } catch (err) {
+      console.error(`[Commands] Gagal daftar di server ${guildId}:`, err.message);
+    }
+  }
+
+  // Tetap daftarkan global untuk server baru di masa depan
   await rest.put(Routes.applicationCommands(clientId), { body });
-  console.log(`[Commands] Berhasil mendaftarkan ${body.length} slash command.`);
+  console.log(`[Commands] Berhasil mendaftarkan ${body.length} slash command (global).`);
 }
 
 module.exports = {

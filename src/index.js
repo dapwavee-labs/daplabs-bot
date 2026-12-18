@@ -43,7 +43,8 @@ client.once(Events.ClientReady, async (readyClient) => {
   console.log(`[Bot] Online sebagai ${readyClient.user.tag}`);
 
   try {
-    await registerCommands(token, clientId);
+    const guildIds = [...readyClient.guilds.cache.keys()];
+    await registerCommands(token, clientId, guildIds);
   } catch (err) {
     console.error('[Commands] Gagal mendaftarkan slash command:', err);
   }
