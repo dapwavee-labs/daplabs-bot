@@ -474,6 +474,14 @@ const commandBuilders = [
     ),
 
   new SlashCommandBuilder()
+    .setName('donation-leaderboard-panel')
+    .setDescription('[Admin] Pasang card Donation Leaderboard permanen yang otomatis update')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) =>
+      o.setName('channel').setDescription('Channel tempat card leaderboard permanen dipasang').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)
+    ),
+
+  new SlashCommandBuilder()
     .setName('donation-add')
     .setDescription('[Admin] Catat donasi secara manual ke leaderboard')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)

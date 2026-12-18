@@ -66,6 +66,7 @@ const {
   handleSetupDonation,
   handleTestDonation,
   handleDonationLeaderboard,
+  handleDonationLeaderboardPanel,
   handleDonationAdd,
 } = require('./features/dapcode/celebrations');
 const { getGuildConfig } = require('./configStore');
@@ -252,6 +253,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'donation-leaderboard':
         await handleDonationLeaderboard(interaction);
+        break;
+      case 'donation-leaderboard-panel':
+        await handleDonationLeaderboardPanel(interaction);
         break;
       case 'donation-add':
         await handleDonationAdd(interaction);

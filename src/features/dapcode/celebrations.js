@@ -122,6 +122,51 @@ function buildDonationEmbed(donation) {
     .setTimestamp(new Date(donation.createdAt));
 }
 
+function buildDonationLeaderboardEmbed(guildId, limit = 10) {
+  const { entries, totalDonors, grandTotal } = getDonationLeaderboard(guildId, limit);
+
+  if (entries.length === 0) {
+    return new EmbedBuilder()
+      .setColor('#a855f7')
+      .setTitle('🏆 Top Donators — DapCode')
+      .setDescription('Belum ada data donasi yang tercatat saat ini.\n\nSetiap donasi masuk dari **Tako.id** akan otomatis muncul & diurutkan dari yang terbesar di sini!')
+      .setFooter({ text: 'Auto-update • DapCode Assistant' })
+      .setTimestamp();
+  }
+
+  const medals = ['🥇', '🥈', '🥉'];
+  const lines = entries.map((e, i) => {
+    const rank = medals[i] || `**#${i + 1}**`;
+    const times = e.count > 1 ? ` *(${e.count}x)*` : '';
+    return `${rank} **${e.donator}** — **${formatRupiah(e.totalAmount)}**${times}`;
+  });
+
+  return new EmbedBuilder()
+    .setColor('#a855f7')
+    .setTitle('🏆 Top Donators — DapCode')
+    .setDescription(lines.join('\n'))
+    .addFields(
+      { name: 'Total Donatur', value: `${totalDonors} orang`, inline: true },
+      { name: 'Total Terkumpul', value: formatRupiah(grandTotal), inline: true }
+    )
+    .setFooter({ text: 'Auto-update dari donasi terbesar • DapCode Assistant' })
+    .setTimestamp();
+}
+
+async function refreshDonationLeaderboardPanel(client, guildId) {
+  const settings = getGuildSettings(guildId);
+  if (!settings.donationLeaderboardChannelId || !settings.donationLeaderboardMessageId) return false;
+
+  const ch = await client.channels.fetch(settings.donationLeaderboardChannelId).catch(() => null);
+  if (!ch || !ch.isTextBased()) return false;
+
+  const msg = await ch.messages.fetch(settings.donationLeaderboardMessageId).catch(() => null);
+  if (!msg) return false;
+
+  await msg.edit({ embeds: [buildDonationLeaderboardEmbed(guildId, 10)] }).catch(() => {});
+  return true;
+}
+
 async function broadcastTakoDonation(client, rawPayload) {
   const donation = normalizeTakoDonation(rawPayload);
   const db = loadDb();
@@ -142,6 +187,7 @@ async function broadcastTakoDonation(client, rawPayload) {
         message: donation.message,
         source: 'tako.id',
       });
+      await refreshDonationLeaderboardPanel(client, guildId);
     }
     delivered += 1;
   }
@@ -206,36 +252,40 @@ async function handleTestDonation(interaction) {
 
 async function handleDonationLeaderboard(interaction) {
   const limit = interaction.options.getInteger('jumlah') || 10;
-  const { entries, totalDonors, grandTotal } = getDonationLeaderboard(interaction.guildId, limit);
+  await safeReply(interaction, { embeds: [buildDonationLeaderboardEmbed(interaction.guildId, limit)] });
+}
 
-  if (entries.length === 0) {
-    const empty = new EmbedBuilder()
-      .setColor('#64748b')
-      .setTitle('🏆 Donation Leaderboard')
-      .setDescription('Belum ada data donasi yang tercatat saat ini.\n\nSetiap donasi masuk dari **Tako.id** akan otomatis masuk ke papan peringkat ini!')
-      .setFooter({ text: 'DapCode Assistant • Tako.id' });
-    return safeReply(interaction, { embeds: [empty] });
+async function handleDonationLeaderboardPanel(interaction) {
+  const channel = interaction.options.getChannel('channel', true);
+  await interaction.deferReply({ ephemeral: true });
+
+  const settings = getGuildSettings(interaction.guildId);
+  let existingMsg = null;
+
+  if (settings.donationLeaderboardChannelId === channel.id && settings.donationLeaderboardMessageId) {
+    existingMsg = await channel.messages.fetch(settings.donationLeaderboardMessageId).catch(() => null);
   }
 
-  const medals = ['🥇', '🥈', '🥉'];
-  const lines = entries.map((e, i) => {
-    const rank = medals[i] || `**#${i + 1}**`;
-    const times = e.count > 1 ? ` *(${e.count}x)*` : '';
-    return `${rank} **${e.donator}** — **${formatRupiah(e.totalAmount)}**${times}`;
+  const embed = buildDonationLeaderboardEmbed(interaction.guildId, 10);
+
+  if (existingMsg) {
+    await existingMsg.edit({ embeds: [embed] });
+    return safeReply(interaction, {
+      content: `✅ Card **Donation Leaderboard** permanen di <#${channel.id}> berhasil diperbarui!`,
+      ephemeral: true,
+    });
+  }
+
+  const created = await channel.send({ embeds: [embed] });
+  updateGuildSettings(interaction.guildId, {
+    donationLeaderboardChannelId: channel.id,
+    donationLeaderboardMessageId: created.id,
   });
 
-  const embed = new EmbedBuilder()
-    .setColor('#a855f7')
-    .setTitle('🏆 Top Donators — DapCode')
-    .setDescription(lines.join('\n'))
-    .addFields(
-      { name: 'Total Donatur', value: `${totalDonors} orang`, inline: true },
-      { name: 'Total Terkumpul', value: formatRupiah(grandTotal), inline: true }
-    )
-    .setFooter({ text: 'Diurutkan dari donasi terbesar • DapCode Assistant' })
-    .setTimestamp();
-
-  await safeReply(interaction, { embeds: [embed] });
+  await safeReply(interaction, {
+    content: `✅ Card **Donation Leaderboard** permanen berhasil dipasang di <#${channel.id}>! Setiap ada donasi baru, card ini otomatis ter-update dan yang tertinggi otomatis naik ke atas.`,
+    ephemeral: true,
+  });
 }
 
 async function handleDonationAdd(interaction) {
@@ -251,8 +301,10 @@ async function handleDonationAdd(interaction) {
     source: 'manual',
   });
 
+  await refreshDonationLeaderboardPanel(interaction.client, interaction.guildId);
+
   await safeReply(interaction, {
-    content: `✅ Donasi **${donator}** sebesar **${formatRupiah(amount)}** berhasil dicatat ke leaderboard! Cek dengan \`/donation-leaderboard\`.`,
+    content: `✅ Donasi **${donator}** sebesar **${formatRupiah(amount)}** dicatat & card leaderboard otomatis diperbarui!`,
     ephemeral: true,
   });
 }
@@ -265,5 +317,6 @@ module.exports = {
   handleSetupDonation,
   handleTestDonation,
   handleDonationLeaderboard,
+  handleDonationLeaderboardPanel,
   handleDonationAdd,
 };
