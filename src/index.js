@@ -89,6 +89,25 @@ const {
   handleTestModLogs,
   registerModLogListeners,
 } = require('./features/dapcode/modlogs');
+const {
+  handleClear,
+  handleWarn,
+  handleWarnings,
+  handleTimeout,
+  handleKick,
+  handleBan,
+  handleSetupAutoMod,
+  handleSetupHoneypot,
+  registerModerationListeners,
+} = require('./features/dapcode/moderation');
+const {
+  handlePoll,
+  handlePollButton,
+  handleRank,
+  handleLevelLeaderboard,
+  handleSticky,
+  registerEngagementListeners,
+} = require('./features/dapcode/engagement');
 const { getGuildConfig } = require('./configStore');
 
 const token = process.env.DISCORD_TOKEN;
@@ -109,6 +128,8 @@ const client = new Client({
 });
 
 registerModLogListeners(client);
+registerModerationListeners(client);
+registerEngagementListeners(client);
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`[Bot] Online sebagai ${readyClient.user.tag}`);
@@ -184,6 +205,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handleAdminButtons(interaction)) return;
       if (await handleSelfRoleButton(interaction)) return;
       if (await handleGiveawayButton(interaction)) return;
+      if (await handlePollButton(interaction)) return;
       return;
     }
 
@@ -320,6 +342,42 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'setup-autorole':
         await handleSetupAutoRole(interaction);
+        break;
+      case 'clear':
+        await handleClear(interaction);
+        break;
+      case 'warn':
+        await handleWarn(interaction);
+        break;
+      case 'warnings':
+        await handleWarnings(interaction);
+        break;
+      case 'timeout':
+        await handleTimeout(interaction);
+        break;
+      case 'kick':
+        await handleKick(interaction);
+        break;
+      case 'ban':
+        await handleBan(interaction);
+        break;
+      case 'setup-automod':
+        await handleSetupAutoMod(interaction);
+        break;
+      case 'setup-honeypot':
+        await handleSetupHoneypot(interaction);
+        break;
+      case 'poll':
+        await handlePoll(interaction);
+        break;
+      case 'rank':
+        await handleRank(interaction);
+        break;
+      case 'leaderboard-level':
+        await handleLevelLeaderboard(interaction);
+        break;
+      case 'sticky':
+        await handleSticky(interaction);
         break;
       default:
         break;

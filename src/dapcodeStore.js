@@ -45,6 +45,10 @@ function createEmptyDb() {
     feedbacks: [],
     donations: [], // { id, guildId, donator, amount, message, source, createdAt }
     giveaways: [], // { id, guildId, channelId, messageId, prize, winnerCount, participants, endsAt, ended, winners, hostId }
+    warnings: [], // { id, guildId, userId, moderatorId, reason, createdAt }
+    levels: {}, // { [`${guildId}:${userId}`]: { xp, level, messages } }
+    polls: [], // { id, guildId, channelId, messageId, question, options: [{ label, votes: [] }], createdBy }
+    stickies: {}, // { [channelId]: { guildId, content, lastMessageId } }
     auditLogs: [], // { id, guildId, action, actorId, targetId, details, timestamp }
     counters: { bug: 0, ticket: 0 },
     guildSettings: {}, // { [guildId]: { staffChannelId, customerRoleId, suggestionsChannelId, changelogChannelId, ticketCategoryId, bugPanelChannelId, bugPanelMessageId, bugLogChannelId, supportPanelChannelId, supportPanelMessageId, ticketLogChannelId } }
@@ -79,6 +83,10 @@ function loadDb() {
       feedbacks: Array.isArray(parsed.feedbacks) ? parsed.feedbacks : [],
       donations: Array.isArray(parsed.donations) ? parsed.donations : [],
       giveaways: Array.isArray(parsed.giveaways) ? parsed.giveaways : [],
+      warnings: Array.isArray(parsed.warnings) ? parsed.warnings : [],
+      levels: parsed.levels && typeof parsed.levels === 'object' ? parsed.levels : {},
+      polls: Array.isArray(parsed.polls) ? parsed.polls : [],
+      stickies: parsed.stickies && typeof parsed.stickies === 'object' ? parsed.stickies : {},
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
       counters: parsed.counters && typeof parsed.counters === 'object' ? { bug: Number(parsed.counters.bug) || 0, ticket: Number(parsed.counters.ticket) || 0 } : { bug: 0, ticket: 0 },
       guildSettings: parsed.guildSettings && typeof parsed.guildSettings === 'object' ? parsed.guildSettings : {},
@@ -641,6 +649,122 @@ function listActiveGiveaways() {
   return db.giveaways.filter((g) => !g.ended);
 }
 
+function addWarning({ guildId, userId, moderatorId, reason }) {
+  const db = loadDb();
+  const record = {
+    id: generateId('WRN'),
+    guildId,
+    userId,
+    moderatorId,
+    reason,
+    createdAt: new Date().toISOString(),
+  };
+  db.warnings.push(record);
+  saveDb(db);
+  return record;
+}
+
+function listUserWarnings(guildId, userId) {
+  const db = loadDb();
+  return db.warnings.filter((w) => w.guildId === guildId && w.userId === userId).reverse();
+}
+
+function xpForNextLevel(level) {
+  return 100 + level * 75;
+}
+
+function addUserXp(guildId, userId, amount = 15) {
+  const db = loadDb();
+  const key = `${guildId}:${userId}`;
+  const current = db.levels[key] || { xp: 0, level: 0, messages: 0 };
+  current.xp += amount;
+  current.messages += 1;
+
+  let leveledUp = false;
+  while (current.xp >= xpForNextLevel(current.level)) {
+    current.xp -= xpForNextLevel(current.level);
+    current.level += 1;
+    leveledUp = true;
+  }
+
+  db.levels[key] = current;
+  saveDb(db);
+  return { ...current, leveledUp, nextXp: xpForNextLevel(current.level) };
+}
+
+function getUserRank(guildId, userId) {
+  const db = loadDb();
+  const entries = Object.entries(db.levels)
+    .filter(([k]) => k.startsWith(`${guildId}:`))
+    .map(([k, v]) => ({ userId: k.split(':')[1], ...v }))
+    .sort((a, b) => b.level - a.level || b.xp - a.xp);
+
+  const idx = entries.findIndex((e) => e.userId === userId);
+  const data = idx !== -1 ? entries[idx] : { userId, xp: 0, level: 0, messages: 0 };
+  return {
+    ...data,
+    rank: idx !== -1 ? idx + 1 : entries.length + 1,
+    nextXp: xpForNextLevel(data.level),
+  };
+}
+
+function getLevelLeaderboard(guildId, limit = 10) {
+  const db = loadDb();
+  return Object.entries(db.levels)
+    .filter(([k]) => k.startsWith(`${guildId}:`))
+    .map(([k, v]) => ({ userId: k.split(':')[1], ...v }))
+    .sort((a, b) => b.level - a.level || b.xp - a.xp)
+    .slice(0, limit);
+}
+
+function createPoll({ guildId, channelId, messageId, question, options, createdBy }) {
+  const db = loadDb();
+  const record = {
+    id: generateId('POL'),
+    guildId,
+    channelId,
+    messageId,
+    question,
+    options: options.map((label) => ({ label, votes: [] })),
+    createdBy,
+    createdAt: new Date().toISOString(),
+  };
+  db.polls.push(record);
+  saveDb(db);
+  return record;
+}
+
+function votePoll(pollId, optionIndex, userId) {
+  const db = loadDb();
+  const idx = db.polls.findIndex((p) => p.id === pollId);
+  if (idx === -1) return null;
+  const poll = db.polls[idx];
+  if (!poll.options[optionIndex]) return null;
+
+  // Hapus vote lama user jika ganti pilihan
+  for (const opt of poll.options) {
+    opt.votes = opt.votes.filter((u) => u !== userId);
+  }
+  poll.options[optionIndex].votes.push(userId);
+  saveDb(db);
+  return poll;
+}
+
+function setSticky(channelId, data) {
+  const db = loadDb();
+  if (!data) {
+    delete db.stickies[channelId];
+  } else {
+    db.stickies[channelId] = data;
+  }
+  saveDb(db);
+}
+
+function getSticky(channelId) {
+  const db = loadDb();
+  return db.stickies[channelId] || null;
+}
+
 module.exports = {
   loadDb,
   saveDb,
@@ -683,6 +807,15 @@ module.exports = {
   toggleGiveawayParticipant,
   updateGiveaway,
   listActiveGiveaways,
+  addWarning,
+  listUserWarnings,
+  addUserXp,
+  getUserRank,
+  getLevelLeaderboard,
+  createPoll,
+  votePoll,
+  setSticky,
+  getSticky,
   addAuditLog,
   formatRupiah,
 };

@@ -567,6 +567,94 @@ const commandBuilders = [
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addRoleOption((o) => o.setName('role').setDescription('Role otomatis untuk member baru').setRequired(false))
     .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan atau matikan Auto-Role (default: true)').setRequired(false)),
+
+  // === MODERATION, AUTOMOD & HONEYPOT ANTI-SCAM ===
+  new SlashCommandBuilder()
+    .setName('clear')
+    .setDescription('[Staff] Hapus banyak pesan sekaligus di channel ini')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+    .addIntegerOption((o) => o.setName('jumlah').setDescription('Jumlah pesan yang dihapus (1-100)').setMinValue(1).setMaxValue(100).setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('warn')
+    .setDescription('[Staff] Beri peringatan tercatat ke member')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .addUserOption((o) => o.setName('user').setDescription('Member target').setRequired(true))
+    .addStringOption((o) => o.setName('alasan').setDescription('Alasan peringatan').setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('warnings')
+    .setDescription('Lihat daftar peringatan seorang member')
+    .addUserOption((o) => o.setName('user').setDescription('Member (kosongkan untuk diri sendiri)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('timeout')
+    .setDescription('[Staff] Mute sementara (timeout) seorang member')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .addUserOption((o) => o.setName('user').setDescription('Member target').setRequired(true))
+    .addIntegerOption((o) => o.setName('durasi_menit').setDescription('Durasi timeout dalam menit (1-10080)').setMinValue(1).setMaxValue(10080).setRequired(true))
+    .addStringOption((o) => o.setName('alasan').setDescription('Alasan timeout').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('kick')
+    .setDescription('[Staff] Keluarkan (kick) member dari server')
+    .setDefaultMemberPermissions(PermissionFlagsBits.KickMembers)
+    .addUserOption((o) => o.setName('user').setDescription('Member target').setRequired(true))
+    .addStringOption((o) => o.setName('alasan').setDescription('Alasan kick').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('ban')
+    .setDescription('[Staff] Ban member dari server (bisa sekaligus hapus pesan 7 hari terakhir)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .addUserOption((o) => o.setName('user').setDescription('Member target').setRequired(true))
+    .addStringOption((o) => o.setName('alasan').setDescription('Alasan ban').setRequired(false))
+    .addBooleanOption((o) => o.setName('hapus_pesan').setDescription('Hapus semua pesan 7 hari terakhir (default: true)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('setup-automod')
+    .setDescription('[Admin] Atur proteksi otomatis Anti-Invite, Anti-Link, dan Anti-Spam Mention')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addBooleanOption((o) => o.setName('anti_invite').setDescription('Hapus link invite server Discord lain').setRequired(false))
+    .addBooleanOption((o) => o.setName('anti_link').setDescription('Hapus semua link eksternal dari member biasa').setRequired(false))
+    .addBooleanOption((o) => o.setName('anti_spam_mention').setDescription('Hapus pesan yang mention 5+ orang sekaligus').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('setup-honeypot')
+    .setDescription('[Admin] Pasang channel jebakan Anti-Scam (chat di sini = Auto-Ban & hapus semua chat)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel jebakan yang dilarang untuk chat').addChannelTypes(ChannelType.GuildText).setRequired(true))
+    .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan atau matikan Honeypot (default: true)').setRequired(false)),
+
+  // === ENGAGEMENT: POLL, LEVELING & STICKY ===
+  new SlashCommandBuilder()
+    .setName('poll')
+    .setDescription('Buat voting / polling interaktif dengan persentase suara real-time')
+    .addStringOption((o) => o.setName('pertanyaan').setDescription('Pertanyaan polling').setRequired(true))
+    .addStringOption((o) => o.setName('opsi1').setDescription('Pilihan 1').setRequired(true))
+    .addStringOption((o) => o.setName('opsi2').setDescription('Pilihan 2').setRequired(true))
+    .addStringOption((o) => o.setName('opsi3').setDescription('Pilihan 3 (opsional)').setRequired(false))
+    .addStringOption((o) => o.setName('opsi4').setDescription('Pilihan 4 (opsional)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('rank')
+    .setDescription('Lihat level, XP, dan peringkat aktivitas kamu atau member lain')
+    .addUserOption((o) => o.setName('user').setDescription('Member (kosongkan untuk diri sendiri)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('leaderboard-level')
+    .setDescription('Lihat papan peringkat 10 member paling aktif di server'),
+
+  new SlashCommandBuilder()
+    .setName('sticky')
+    .setDescription('[Admin] Pasang atau hapus Sticky Message yang selalu nempel di bawah channel')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+    .addSubcommand((sub) =>
+      sub
+        .setName('set')
+        .setDescription('Pasang sticky message di channel ini')
+        .addStringOption((o) => o.setName('pesan').setDescription('Isi pesan sticky').setRequired(true))
+    )
+    .addSubcommand((sub) => sub.setName('remove').setDescription('Hapus sticky message di channel ini')),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {

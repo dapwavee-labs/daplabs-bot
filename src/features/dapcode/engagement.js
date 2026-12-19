@@ -1,0 +1,218 @@
+const {
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  Events,
+} = require('discord.js');
+const {
+  addUserXp,
+  getUserRank,
+  getLevelLeaderboard,
+  createPoll,
+  votePoll,
+  setSticky,
+  getSticky,
+} = require('../../dapcodeStore');
+const { safeReply } = require('../../utils/rateLimiter');
+
+const xpCooldowns = new Map();
+const stickyCooldowns = new Map();
+
+// === 1. INTERACTIVE POLL (/poll) ===
+function buildPollEmbed(poll) {
+  const totalVotes = poll.options.reduce((sum, o) => sum + o.votes.length, 0);
+  const lines = poll.options.map((opt, i) => {
+    const count = opt.votes.length;
+    const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+    const filled = Math.round(pct / 10);
+    const bar = '🟩'.repeat(filled) + '⬛'.repeat(10 - filled);
+    return `**${i + 1}. ${opt.label}**\n${bar} **${pct}%** (${count} suara)`;
+  });
+
+  return new EmbedBuilder()
+    .setColor('#38bdf8')
+    .setTitle(`📊 ${poll.question}`)
+    .setDescription(lines.join('\n\n'))
+    .setFooter({ text: `Total ${totalVotes} suara • ID: ${poll.id} • DapCode Assistant` })
+    .setTimestamp();
+}
+
+function buildPollButtons(poll) {
+  return [
+    new ActionRowBuilder().addComponents(
+      poll.options.map((opt, i) =>
+        new ButtonBuilder()
+          .setCustomId(`poll_vote:${poll.id}:${i}`)
+          .setLabel(`${i + 1}. ${opt.label.slice(0, 60)}`)
+          .setStyle(ButtonStyle.Secondary)
+      )
+    ),
+  ];
+}
+
+async function handlePoll(interaction) {
+  const question = interaction.options.getString('pertanyaan', true).trim();
+  const options = [
+    interaction.options.getString('opsi1', true).trim(),
+    interaction.options.getString('opsi2', true).trim(),
+    interaction.options.getString('opsi3')?.trim(),
+    interaction.options.getString('opsi4')?.trim(),
+  ].filter(Boolean);
+
+  const poll = createPoll({
+    guildId: interaction.guildId,
+    channelId: interaction.channelId,
+    messageId: 'pending',
+    question,
+    options,
+    createdBy: interaction.user.id,
+  });
+
+  await safeReply(interaction, {
+    embeds: [buildPollEmbed(poll)],
+    components: buildPollButtons(poll),
+  });
+}
+
+async function handlePollButton(interaction) {
+  if (!interaction.customId.startsWith('poll_vote:')) return false;
+  const [, pollId, idxStr] = interaction.customId.split(':');
+  const updated = votePoll(pollId, Number(idxStr), interaction.user.id);
+  if (!updated) {
+    await safeReply(interaction, { content: 'Polling tidak ditemukan.', ephemeral: true });
+    return true;
+  }
+
+  await interaction.update({
+    embeds: [buildPollEmbed(updated)],
+    components: buildPollButtons(updated),
+  });
+  return true;
+}
+
+// === 2. LEVELING & RANK (/rank, /leaderboard-level) ===
+async function handleRank(interaction) {
+  const target = interaction.options.getUser('user') || interaction.user;
+  const data = getUserRank(interaction.guildId, target.id);
+  const pct = Math.min(100, Math.round((data.xp / data.nextXp) * 100));
+  const filled = Math.round(pct / 10);
+  const bar = '🟩'.repeat(filled) + '⬛'.repeat(10 - filled);
+
+  const embed = new EmbedBuilder()
+    .setColor('#22c55e')
+    .setAuthor({ name: target.tag, iconURL: target.displayAvatarURL({ size: 128 }) })
+    .setTitle(`⭐ Level & Rank`)
+    .setThumbnail(target.displayAvatarURL({ size: 256 }))
+    .addFields(
+      { name: 'Rank', value: `#${data.rank}`, inline: true },
+      { name: 'Level', value: `${data.level}`, inline: true },
+      { name: 'Total Pesan', value: `${data.messages}`, inline: true },
+      { name: `Progress XP (${data.xp} / ${data.nextXp})`, value: `${bar} **${pct}%**` }
+    )
+    .setFooter({ text: 'DapCode Assistant • Activity Leveling' });
+
+  await safeReply(interaction, { embeds: [embed] });
+}
+
+async function handleLevelLeaderboard(interaction) {
+  const list = getLevelLeaderboard(interaction.guildId, 10);
+  if (list.length === 0) {
+    return safeReply(interaction, { content: 'Belum ada data XP member di server ini.', ephemeral: true });
+  }
+
+  const medals = ['🥇', '🥈', '🥉'];
+  const lines = list.map((u, i) => {
+    const rank = medals[i] || `**#${i + 1}**`;
+    return `${rank} <@${u.userId}> — **Level ${u.level}** (${u.xp} XP · ${u.messages} pesan)`;
+  });
+
+  const embed = new EmbedBuilder()
+    .setColor('#22c55e')
+    .setTitle('🏆 Leaderboard Member Teraktif')
+    .setDescription(lines.join('\n'))
+    .setFooter({ text: 'DapCode Assistant • Activity Leveling' })
+    .setTimestamp();
+
+  await safeReply(interaction, { embeds: [embed] });
+}
+
+// === 3. STICKY MESSAGE (/sticky) ===
+async function handleSticky(interaction) {
+  const sub = interaction.options.getSubcommand(true);
+
+  if (sub === 'remove') {
+    const existing = getSticky(interaction.channelId);
+    if (existing?.lastMessageId) {
+      const oldMsg = await interaction.channel.messages.fetch(existing.lastMessageId).catch(() => null);
+      if (oldMsg) await oldMsg.delete().catch(() => {});
+    }
+    setSticky(interaction.channelId, null);
+    return safeReply(interaction, { content: '✅ Sticky message di channel ini telah dihapus.', ephemeral: true });
+  }
+
+  if (sub === 'set') {
+    const pesan = interaction.options.getString('pesan', true).trim();
+    const existing = getSticky(interaction.channelId);
+    if (existing?.lastMessageId) {
+      const oldMsg = await interaction.channel.messages.fetch(existing.lastMessageId).catch(() => null);
+      if (oldMsg) await oldMsg.delete().catch(() => {});
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor('#38bdf8')
+      .setDescription(`📌 ${pesan}`)
+      .setFooter({ text: 'Sticky Message • DapCode Assistant' });
+
+    const sent = await interaction.channel.send({ embeds: [embed] });
+    setSticky(interaction.channelId, {
+      guildId: interaction.guildId,
+      content: pesan,
+      lastMessageId: sent.id,
+    });
+
+    return safeReply(interaction, { content: '✅ Sticky message berhasil dipasang di channel ini!', ephemeral: true });
+  }
+}
+
+function registerEngagementListeners(client) {
+  client.on(Events.MessageCreate, async (message) => {
+    if (!message.guild || message.author.bot) return;
+
+    // 1. XP Leveling (cooldown 45 detik per user)
+    const xpKey = `${message.guild.id}:${message.author.id}`;
+    const now = Date.now();
+    if ((xpCooldowns.get(xpKey) || 0) <= now) {
+      xpCooldowns.set(xpKey, now + 45000);
+      const gain = 10 + Math.floor(Math.random() * 11); // 10–20 XP
+      addUserXp(message.guild.id, message.author.id, gain);
+    }
+
+    // 2. Sticky Message auto-repost (cooldown 8 detik per channel agar tidak spam)
+    const sticky = getSticky(message.channelId);
+    if (sticky && (stickyCooldowns.get(message.channelId) || 0) <= now) {
+      stickyCooldowns.set(message.channelId, now + 8000);
+      if (sticky.lastMessageId) {
+        const oldMsg = await message.channel.messages.fetch(sticky.lastMessageId).catch(() => null);
+        if (oldMsg) await oldMsg.delete().catch(() => {});
+      }
+      const embed = new EmbedBuilder()
+        .setColor('#38bdf8')
+        .setDescription(`📌 ${sticky.content}`)
+        .setFooter({ text: 'Sticky Message • DapCode Assistant' });
+      const sent = await message.channel.send({ embeds: [embed] }).catch(() => null);
+      if (sent) {
+        setSticky(message.channelId, { ...sticky, lastMessageId: sent.id });
+      }
+    }
+  });
+}
+
+module.exports = {
+  handlePoll,
+  handlePollButton,
+  handleRank,
+  handleLevelLeaderboard,
+  handleSticky,
+  registerEngagementListeners,
+};
