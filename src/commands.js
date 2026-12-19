@@ -645,6 +645,11 @@ const commandBuilders = [
     .setDescription('Lihat papan peringkat 10 member paling aktif di server'),
 
   new SlashCommandBuilder()
+    .setName('setup-level-roles')
+    .setDescription('[Admin] Otomatis buat & hubungkan role level (Lv 5, 10, 20, 35, 50)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles),
+
+  new SlashCommandBuilder()
     .setName('sticky')
     .setDescription('[Admin] Pasang atau hapus Sticky Message yang selalu nempel di bawah channel')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
