@@ -103,9 +103,6 @@ const {
 const {
   handlePoll,
   handlePollButton,
-  handleRank,
-  handleLevelLeaderboard,
-  handleSetupLevelRoles,
   handleSticky,
   registerEngagementListeners,
 } = require('./features/dapcode/engagement');
@@ -370,15 +367,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'poll':
         await handlePoll(interaction);
-        break;
-      case 'rank':
-        await handleRank(interaction);
-        break;
-      case 'leaderboard-level':
-        await handleLevelLeaderboard(interaction);
-        break;
-      case 'setup-level-roles':
-        await handleSetupLevelRoles(interaction);
         break;
       case 'sticky':
         await handleSticky(interaction);

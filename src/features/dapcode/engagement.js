@@ -228,46 +228,8 @@ function registerEngagementListeners(client) {
   client.on(Events.MessageCreate, async (message) => {
     if (!message.guild || message.author.bot) return;
 
-    // 1. XP Leveling (cooldown 45 detik per user) + Embed Notif Naik Level + Auto Level Role
-    const xpKey = `${message.guild.id}:${message.author.id}`;
     const now = Date.now();
-    if ((xpCooldowns.get(xpKey) || 0) <= now) {
-      xpCooldowns.set(xpKey, now + 45000);
-      const gain = 10 + Math.floor(Math.random() * 11); // 10–20 XP
-      const res = addUserXp(message.guild.id, message.author.id, gain);
-
-      if (res.leveledUp) {
-        const settings = getGuildSettings(message.guild.id);
-        const levelRoles = settings.levelRoles || {};
-        let unlockedRoleId = null;
-
-        // Cek apakah ada role level yang terbuka
-        const member = message.member || (await message.guild.members.fetch(message.author.id).catch(() => null));
-        if (member) {
-          for (const [lvlStr, roleId] of Object.entries(levelRoles)) {
-            if (res.level >= Number(lvlStr) && !member.roles.cache.has(roleId)) {
-              const ok = await member.roles.add(roleId, `Mencapai Level ${res.level}`).then(() => true).catch(() => false);
-              if (ok && res.level === Number(lvlStr)) unlockedRoleId = roleId;
-            }
-          }
-        }
-
-        const pfp = message.author.displayAvatarURL({ extension: 'png', size: 256 });
-        const lvlEmbed = new EmbedBuilder()
-          .setColor('#22c55e')
-          .setTitle('Level Up')
-          .setDescription(
-            `<@${message.author.id}> naik ke **Level ${res.level}**${unlockedRoleId ? `\nRole terbuka: <@&${unlockedRoleId}>` : ''}`
-          )
-          .setThumbnail(pfp)
-          .setFooter({ text: 'DapCode Assistant' })
-          .setTimestamp();
-
-        await message.channel.send({ embeds: [lvlEmbed] }).catch(() => {});
-      }
-    }
-
-    // 2. Sticky Message auto-repost (cooldown 8 detik per channel agar tidak spam)
+    // Sticky Message auto-repost (cooldown 8 detik per channel agar tidak spam)
     const sticky = getSticky(message.channelId);
     if (sticky && (stickyCooldowns.get(message.channelId) || 0) <= now) {
       stickyCooldowns.set(message.channelId, now + 8000);
@@ -290,9 +252,6 @@ function registerEngagementListeners(client) {
 module.exports = {
   handlePoll,
   handlePollButton,
-  handleRank,
-  handleLevelLeaderboard,
-  handleSetupLevelRoles,
   handleSticky,
   registerEngagementListeners,
 };
