@@ -199,29 +199,42 @@ async function handleSetupHoneypot(interaction) {
   const channel = interaction.options.getChannel('channel', true);
   const aktif = interaction.options.getBoolean('aktif');
   const enabled = aktif !== null ? aktif : true;
+  const current = getGuildSettings(interaction.guildId);
 
-  updateGuildSettings(interaction.guildId, {
-    honeypotChannelId: channel.id,
-    honeypotEnabled: enabled,
-  });
+  let honeypotMessageId = current.honeypotMessageId || null;
 
   if (enabled) {
     const warnEmbed = new EmbedBuilder()
       .setColor('#ef4444')
-      .setTitle('🚫 JANGAN KIRIM PESAN DI CHANNEL INI')
+      .setTitle('⛔ JANGAN KIRIM PESAN DI SINI')
       .setDescription(
         [
-          'Channel ini adalah **jebakan otomatis anti-scam / bot spam**.',
+          'Channel ini adalah **jebakan anti-spam (honeypot)**.',
           '',
-          '⚠️ Siapa pun yang mengirim pesan di sini akan **otomatis di-BAN permanen** dan **seluruh pesannya di semua channel akan langsung dihapus**.',
+          'Akun yang mengirim pesan di sini dianggap bot spam atau akun yang dibajak, lalu **otomatis di-ban dari server** dan **seluruh pesannya dihapus**.',
           '',
-          '*Jika kamu manusia, cukup abaikan channel ini.*',
+          'Jika akunmu terkena karena dibajak, segera ganti kata sandi & aktifkan 2FA sebelum menghubungi staf **DapCode**.',
         ].join('\n')
-      )
-      .setFooter({ text: 'DapCode Assistant • Anti-Scam Honeypot' });
+      );
 
-    await channel.send({ embeds: [warnEmbed] }).catch(() => {});
+    let existingMsg = null;
+    if (current.honeypotChannelId === channel.id && current.honeypotMessageId) {
+      existingMsg = await channel.messages.fetch(current.honeypotMessageId).catch(() => null);
+    }
+
+    if (existingMsg) {
+      await existingMsg.edit({ embeds: [warnEmbed] }).catch(() => {});
+    } else {
+      const sent = await channel.send({ embeds: [warnEmbed] }).catch(() => null);
+      if (sent) honeypotMessageId = sent.id;
+    }
   }
+
+  updateGuildSettings(interaction.guildId, {
+    honeypotChannelId: channel.id,
+    honeypotEnabled: enabled,
+    honeypotMessageId,
+  });
 
   addAuditLog({
     guildId: interaction.guildId,
