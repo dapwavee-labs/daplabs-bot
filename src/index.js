@@ -85,11 +85,6 @@ const {
   applyAutoRole,
 } = require('./features/dapcode/extras');
 const {
-  handleSetupModLogs,
-  handleTestModLogs,
-  registerModLogListeners,
-} = require('./features/dapcode/modlogs');
-const {
   handleClear,
   handleWarn,
   handleWarnings,
@@ -125,7 +120,6 @@ const client = new Client({
   ],
 });
 
-registerModLogListeners(client);
 registerModerationListeners(client);
 registerEngagementListeners(client);
 
@@ -331,12 +325,6 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'setup-counter':
         await handleSetupCounter(interaction);
-        break;
-      case 'setup-modlogs':
-        await handleSetupModLogs(interaction);
-        break;
-      case 'test-modlogs':
-        await handleTestModLogs(interaction);
         break;
       case 'setup-autorole':
         await handleSetupAutoRole(interaction);
