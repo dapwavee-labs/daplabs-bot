@@ -94,25 +94,34 @@ async function handlePollButton(interaction) {
 }
 
 // === 2. LEVELING & RANK (/rank, /leaderboard-level) ===
+function buildCleanBar(pct, length = 12) {
+  const filled = Math.round((pct / 100) * length);
+  return '█'.repeat(filled) + '░'.repeat(Math.max(0, length - filled));
+}
+
 async function handleRank(interaction) {
   const target = interaction.options.getUser('user') || interaction.user;
   const data = getUserRank(interaction.guildId, target.id);
   const pct = Math.min(100, Math.round((data.xp / data.nextXp) * 100));
-  const filled = Math.round(pct / 10);
-  const bar = '🟩'.repeat(filled) + '⬛'.repeat(10 - filled);
+  const bar = buildCleanBar(pct, 12);
+  const displayName = target.globalName || target.username;
 
   const embed = new EmbedBuilder()
     .setColor('#22c55e')
-    .setAuthor({ name: target.tag, iconURL: target.displayAvatarURL({ size: 128 }) })
-    .setTitle(`⭐ Level & Rank`)
-    .setThumbnail(target.displayAvatarURL({ size: 256 }))
+    .setTitle(displayName)
+    .setDescription(`\`@${target.username}\``)
+    .setThumbnail(target.displayAvatarURL({ extension: 'png', size: 256 }))
     .addFields(
-      { name: 'Rank', value: `#${data.rank}`, inline: true },
-      { name: 'Level', value: `${data.level}`, inline: true },
-      { name: 'Total Pesan', value: `${data.messages}`, inline: true },
-      { name: `Progress XP (${data.xp} / ${data.nextXp})`, value: `${bar} **${pct}%**` }
+      { name: 'Rank', value: `\`#${data.rank}\``, inline: true },
+      { name: 'Level', value: `\`${data.level}\``, inline: true },
+      { name: 'Pesan', value: `\`${data.messages}\``, inline: true },
+      {
+        name: 'Progress XP',
+        value: `\`${bar}\` **${pct}%** · ${data.xp} / ${data.nextXp} XP`,
+        inline: false,
+      }
     )
-    .setFooter({ text: 'DapCode Assistant • Activity Leveling' });
+    .setFooter({ text: 'DapCode Assistant' });
 
   await safeReply(interaction, { embeds: [embed] });
 }
@@ -123,17 +132,16 @@ async function handleLevelLeaderboard(interaction) {
     return safeReply(interaction, { content: 'Belum ada data XP member di server ini.', ephemeral: true });
   }
 
-  const medals = ['🥇', '🥈', '🥉'];
   const lines = list.map((u, i) => {
-    const rank = medals[i] || `**#${i + 1}**`;
-    return `${rank} <@${u.userId}> — **Level ${u.level}** (${u.xp} XP · ${u.messages} pesan)`;
+    const num = String(i + 1).padStart(2, '0');
+    return `\`#${num}\` <@${u.userId}> — **Lv. ${u.level}** · ${u.xp} XP`;
   });
 
   const embed = new EmbedBuilder()
     .setColor('#22c55e')
-    .setTitle('🏆 Leaderboard Member Teraktif')
+    .setTitle('Activity Leaderboard')
     .setDescription(lines.join('\n'))
-    .setFooter({ text: 'DapCode Assistant • Activity Leveling' })
+    .setFooter({ text: 'DapCode Assistant' })
     .setTimestamp();
 
   await safeReply(interaction, { embeds: [embed] });
@@ -247,13 +255,12 @@ function registerEngagementListeners(client) {
         const pfp = message.author.displayAvatarURL({ extension: 'png', size: 256 });
         const lvlEmbed = new EmbedBuilder()
           .setColor('#22c55e')
-          .setAuthor({ name: message.author.tag, iconURL: pfp })
-          .setTitle('🎉 Level Up!')
+          .setTitle('Level Up')
           .setDescription(
-            `Selamat <@${message.author.id}>! Kamu baru saja naik ke **Level ${res.level}**!${unlockedRoleId ? `\n\n🏅 Role baru terbuka: <@&${unlockedRoleId}>` : ''}`
+            `<@${message.author.id}> naik ke **Level ${res.level}**${unlockedRoleId ? `\nRole terbuka: <@&${unlockedRoleId}>` : ''}`
           )
           .setThumbnail(pfp)
-          .setFooter({ text: 'DapCode Assistant • Activity Leveling' })
+          .setFooter({ text: 'DapCode Assistant' })
           .setTimestamp();
 
         await message.channel.send({ embeds: [lvlEmbed] }).catch(() => {});
