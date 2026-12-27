@@ -101,6 +101,20 @@ const {
   handleSticky,
   registerEngagementListeners,
 } = require('./features/dapcode/engagement');
+const {
+  broadcastLynkOrder,
+  handleSetupLynk,
+  handleTestLynk,
+  handleVerifyPanel,
+  handleMarketplaceButtons,
+  handleMarketplaceModals,
+  handleSetupVouch,
+  handleVouch,
+  handleStorePanel,
+  handleRulesPanel,
+  handleSetupShowcase,
+  registerMarketplaceListeners,
+} = require('./features/dapcode/marketplace');
 const { getGuildConfig } = require('./configStore');
 
 const token = process.env.DISCORD_TOKEN;
@@ -122,6 +136,7 @@ const client = new Client({
 
 registerModerationListeners(client);
 registerEngagementListeners(client);
+registerMarketplaceListeners(client);
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`[Bot] Online sebagai ${readyClient.user.tag}`);
@@ -179,6 +194,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
         'suggest',
         'feedback',
         'admin',
+        'test-lynk',
+        'verify-panel',
+        'vouch',
       ];
       if (autoCommands.includes(interaction.commandName)) {
         await handleProductAutocomplete(interaction);
@@ -198,6 +216,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handleSelfRoleButton(interaction)) return;
       if (await handleGiveawayButton(interaction)) return;
       if (await handlePollButton(interaction)) return;
+      if (await handleMarketplaceButtons(interaction)) return;
       return;
     }
 
@@ -215,6 +234,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handleBugReportModal(interaction)) return;
       if (await handleSupportModal(interaction)) return;
       if (await handleAnnounceModal(interaction)) return;
+      if (await handleMarketplaceModals(interaction)) return;
       return;
     }
 
@@ -359,6 +379,30 @@ client.on(Events.InteractionCreate, async (interaction) => {
       case 'sticky':
         await handleSticky(interaction);
         break;
+      case 'setup-lynk':
+        await handleSetupLynk(interaction);
+        break;
+      case 'test-lynk':
+        await handleTestLynk(interaction);
+        break;
+      case 'verify-panel':
+        await handleVerifyPanel(interaction);
+        break;
+      case 'setup-vouch':
+        await handleSetupVouch(interaction);
+        break;
+      case 'vouch':
+        await handleVouch(interaction);
+        break;
+      case 'store-panel':
+        await handleStorePanel(interaction);
+        break;
+      case 'rules-panel':
+        await handleRulesPanel(interaction);
+        break;
+      case 'setup-showcase':
+        await handleSetupShowcase(interaction);
+        break;
       default:
         break;
     }
@@ -374,10 +418,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
-// Jalankan HTTP Server (Health check 24/7 + Webhook Tako.id)
+// Jalankan HTTP Server (Health check 24/7 + Webhook Tako.id & Lynk.id)
 startHttpServer({
   client,
   onTakoDonation: (payload) => broadcastTakoDonation(client, payload),
+  onLynkOrder: (payload) => broadcastLynkOrder(client, payload),
 });
 
 client.login(token);

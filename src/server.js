@@ -1,6 +1,6 @@
 const express = require('express');
 
-function startHttpServer({ client, onTakoDonation }) {
+function startHttpServer({ client, onTakoDonation, onLynkOrder }) {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -47,9 +47,36 @@ function startHttpServer({ client, onTakoDonation }) {
     }
   });
 
+  // Webhook endpoint untuk menerima notifikasi order dari Lynk.id
+  // POST /webhook/lynk
+  app.post('/webhook/lynk', async (req, res) => {
+    const expectedSecret = process.env.LYNK_MERCHANT_KEY;
+    const providedSecret =
+      req.headers['x-lynk-secret'] ||
+      req.headers['x-merchant-key'] ||
+      req.query.secret;
+
+    if (expectedSecret && providedSecret && providedSecret !== expectedSecret) {
+      return res.status(401).json({ ok: false, error: 'Unauthorized: invalid lynk secret' });
+    }
+
+    const payload = req.body;
+    if (!payload || typeof payload !== 'object') {
+      return res.status(400).json({ ok: false, error: 'Invalid JSON payload' });
+    }
+
+    try {
+      const result = onLynkOrder ? await onLynkOrder(payload) : { delivered: 0 };
+      return res.json({ ok: true, delivered: result.delivered });
+    } catch (err) {
+      console.error('[Webhook Lynk] Error:', err);
+      return res.status(500).json({ ok: false, error: 'Internal error processing lynk order' });
+    }
+  });
+
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, () => {
-    console.log(`[HTTP] Server aktif di port ${port} (healthcheck: /, webhook: /webhook/tako)`);
+    console.log(`[HTTP] Server aktif di port ${port} (healthcheck: /, webhooks: /webhook/tako, /webhook/lynk)`);
   });
 
   return app;

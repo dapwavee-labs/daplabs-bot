@@ -49,6 +49,9 @@ function createEmptyDb() {
     levels: {}, // { [`${guildId}:${userId}`]: { xp, level, messages } }
     polls: [], // { id, guildId, channelId, messageId, question, options: [{ label, votes: [] }], createdBy }
     stickies: {}, // { [channelId]: { guildId, content, lastMessageId } }
+    lynkOrders: [], // { id, email, productId, productName, customerName, amount, status, createdAt }
+    emailClaims: {}, // { [`${guildId}:${productId}:${email}`]: userId }
+    vouches: [], // { id, guildId, userId, productId, rating, comment, createdAt }
     auditLogs: [], // { id, guildId, action, actorId, targetId, details, timestamp }
     counters: { bug: 0, ticket: 0 },
     guildSettings: {}, // { [guildId]: { staffChannelId, customerRoleId, suggestionsChannelId, changelogChannelId, ticketCategoryId, bugPanelChannelId, bugPanelMessageId, bugLogChannelId, supportPanelChannelId, supportPanelMessageId, ticketLogChannelId } }
@@ -87,6 +90,9 @@ function loadDb() {
       levels: parsed.levels && typeof parsed.levels === 'object' ? parsed.levels : {},
       polls: Array.isArray(parsed.polls) ? parsed.polls : [],
       stickies: parsed.stickies && typeof parsed.stickies === 'object' ? parsed.stickies : {},
+      lynkOrders: Array.isArray(parsed.lynkOrders) ? parsed.lynkOrders : [],
+      emailClaims: parsed.emailClaims && typeof parsed.emailClaims === 'object' ? parsed.emailClaims : {},
+      vouches: Array.isArray(parsed.vouches) ? parsed.vouches : [],
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
       counters: parsed.counters && typeof parsed.counters === 'object' ? { bug: Number(parsed.counters.bug) || 0, ticket: Number(parsed.counters.ticket) || 0 } : { bug: 0, ticket: 0 },
       guildSettings: parsed.guildSettings && typeof parsed.guildSettings === 'object' ? parsed.guildSettings : {},
@@ -765,6 +771,76 @@ function getSticky(channelId) {
   return db.stickies[channelId] || null;
 }
 
+function recordLynkOrder({ email, productId = null, productName = '', customerName = '', amount = 0, status = 'SUCCESS' }) {
+  const db = loadDb();
+  const record = {
+    id: generateId('LYNK'),
+    email: String(email || '').trim().toLowerCase(),
+    productId,
+    productName: String(productName || '').trim(),
+    customerName: String(customerName || 'Customer').trim(),
+    amount: Number(amount) || 0,
+    status: String(status || 'SUCCESS').toUpperCase(),
+    createdAt: new Date().toISOString(),
+  };
+  db.lynkOrders.push(record);
+  saveDb(db);
+  return record;
+}
+
+function hasLynkPurchase(email, productId, productName = '') {
+  const db = loadDb();
+  const targetEmail = String(email || '').trim().toLowerCase();
+  const targetId = String(productId || '').trim().toLowerCase();
+  const targetName = String(productName || '').trim().toLowerCase();
+
+  return db.lynkOrders.some((o) => {
+    if (o.email !== targetEmail) return false;
+    if (o.status && !['SUCCESS', 'PAID', 'SETTLED', 'COMPLETED'].includes(o.status)) return false;
+    if (o.productId && o.productId.toLowerCase() === targetId) return true;
+    if (targetName && o.productName.toLowerCase().includes(targetName)) return true;
+    if (targetId && o.productName.toLowerCase().includes(targetId)) return true;
+    return false;
+  });
+}
+
+function getEmailClaim(guildId, productId, email) {
+  const db = loadDb();
+  const key = `${guildId}:${String(productId).toLowerCase()}:${String(email).trim().toLowerCase()}`;
+  return db.emailClaims[key] || null;
+}
+
+function claimEmail(guildId, productId, email, userId) {
+  const db = loadDb();
+  const key = `${guildId}:${String(productId).toLowerCase()}:${String(email).trim().toLowerCase()}`;
+  db.emailClaims[key] = userId;
+  saveDb(db);
+}
+
+function createVouch({ guildId, userId, productId, rating, comment }) {
+  const db = loadDb();
+  const record = {
+    id: generateId('VCH'),
+    guildId,
+    userId,
+    productId,
+    rating: Math.max(1, Math.min(5, Number(rating) || 5)),
+    comment: String(comment || '').trim(),
+    createdAt: new Date().toISOString(),
+  };
+  db.vouches.push(record);
+  saveDb(db);
+  return record;
+}
+
+function getVouchStats(guildId) {
+  const db = loadDb();
+  const list = db.vouches.filter((v) => v.guildId === guildId);
+  const count = list.length;
+  const avg = count > 0 ? (list.reduce((s, v) => s + v.rating, 0) / count).toFixed(1) : '0.0';
+  return { count, avg };
+}
+
 module.exports = {
   loadDb,
   saveDb,
@@ -816,6 +892,12 @@ module.exports = {
   votePoll,
   setSticky,
   getSticky,
+  recordLynkOrder,
+  hasLynkPurchase,
+  getEmailClaim,
+  claimEmail,
+  createVouch,
+  getVouchStats,
   addAuditLog,
   formatRupiah,
 };

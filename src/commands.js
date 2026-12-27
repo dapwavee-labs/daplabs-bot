@@ -631,6 +631,61 @@ const commandBuilders = [
         .addStringOption((o) => o.setName('pesan').setDescription('Isi pesan sticky').setRequired(true))
     )
     .addSubcommand((sub) => sub.setName('remove').setDescription('Hapus sticky message di channel ini')),
+
+  // === MARKETPLACE: LYNK.ID, VERIFY EMAIL BOX, VOUCH, STORE, RULES, SHOWCASE ===
+  new SlashCommandBuilder()
+    .setName('setup-lynk')
+    .setDescription('[Admin] Atur channel notifikasi orderan real-time dari Lynk.id')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel notifikasi order Lynk.id').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+    .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan notifikasi Lynk.id (default: true)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('test-lynk')
+    .setDescription('[Admin] Simulasi order masuk dari Lynk.id untuk tes notifikasi & Verify Email')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption((o) => o.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true))
+    .addStringOption((o) => o.setName('email').setDescription('Email pembeli simulasi').setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('verify-panel')
+    .setDescription('[Admin] Pasang box Verify Email permanen di channel produk (misal #restoflow)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption((o) => o.setName('product').setDescription('Pilih produk').setAutocomplete(true).setRequired(true))
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel tujuan (default: channel ini)').addChannelTypes(ChannelType.GuildText).setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('setup-vouch')
+    .setDescription('[Admin] Atur channel testimoni terverifikasi (/vouch)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel testimoni').addChannelTypes(ChannelType.GuildText).setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('vouch')
+    .setDescription('Kirim testimoni terverifikasi (khusus pembeli yang sudah diverifikasi)')
+    .addStringOption((o) => o.setName('product').setDescription('Pilih produk yang dibeli').setAutocomplete(true).setRequired(true))
+    .addIntegerOption((o) => o.setName('rating').setDescription('Rating 1 sampai 5').setMinValue(1).setMaxValue(5).setRequired(true))
+    .addStringOption((o) => o.setName('ulasan').setDescription('Tulis ulasan/testimoni kamu').setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('store-panel')
+    .setDescription('[Admin] Kirim etalase produk permanen (Buy Now + Verify Email + Detail)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel etalase (default: channel ini)').addChannelTypes(ChannelType.GuildText).setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('rules-panel')
+    .setDescription('[Admin] Kirim panel aturan server dengan tombol Setuju & Masuk Server')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel rules').addChannelTypes(ChannelType.GuildText).setRequired(true))
+    .addRoleOption((o) => o.setName('member_role').setDescription('Role Member yang diberikan saat klik Setuju').setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('setup-showcase')
+    .setDescription('[Admin] Aktifkan auto-thread diskusi di channel showcase')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel showcase').addChannelTypes(ChannelType.GuildText).setRequired(true))
+    .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan atau matikan (default: true)').setRequired(false)),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {
