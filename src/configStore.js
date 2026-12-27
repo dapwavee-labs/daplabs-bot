@@ -40,7 +40,7 @@ function getGuildConfig(guildId) {
         enabled: false,
         channelId: null,
         title: 'WELCOME',
-        subtitle: 'Selamat datang {user}! Kamu member ke-{memberCount}.',
+        subtitle: 'Selamat datang di **{server}**, {user}.',
         accentColor: '#22c55e',
         bgColor: '#052e16',
       },

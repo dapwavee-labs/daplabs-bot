@@ -19,17 +19,17 @@ function formatTemplate(text, member) {
 
 async function generateWelcomeCardBuffer(member, welcomeCfg) {
   const width = 960;
-  const height = 320;
+  const height = 300;
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
 
   const bgColor = isValidHexColor(welcomeCfg.bgColor) ? welcomeCfg.bgColor : '#052e16';
   const accent = isValidHexColor(welcomeCfg.accentColor) ? welcomeCfg.accentColor : '#22c55e';
 
-  // Background gambar Paw Patrol Lookout Tower (aspect-ratio cover + sedikit blur)
+  // Background gambar dengan blur halus & scrim gelap elegan
   try {
     const bgImg = await loadImage(BG_PATH);
-    const pad = 16; // Sedikit lebih besar agar tepi blur tidak transparan
+    const pad = 20;
     const scale = Math.max((width + pad * 2) / bgImg.width, (height + pad * 2) / bgImg.height);
     const drawW = bgImg.width * scale;
     const drawH = bgImg.height * scale;
@@ -37,44 +37,41 @@ async function generateWelcomeCardBuffer(member, welcomeCfg) {
     const drawY = (height - drawH) / 2;
 
     ctx.save();
-    ctx.filter = 'blur(4px)';
+    ctx.filter = 'blur(6px)';
     ctx.drawImage(bgImg, drawX, drawY, drawW, drawH);
     ctx.restore();
 
-    // Overlay hijau gelap lebih pekat agar teks super jelas terbaca
-    const scrim = ctx.createLinearGradient(0, 0, width, 0);
-    scrim.addColorStop(0, 'rgba(5, 46, 22, 0.90)');
-    scrim.addColorStop(0.55, 'rgba(6, 78, 59, 0.74)');
-    scrim.addColorStop(1, 'rgba(5, 46, 22, 0.45)');
+    const scrim = ctx.createLinearGradient(0, 0, width, height);
+    scrim.addColorStop(0, 'rgba(2, 24, 15, 0.92)');
+    scrim.addColorStop(0.6, 'rgba(4, 47, 30, 0.80)');
+    scrim.addColorStop(1, 'rgba(2, 24, 15, 0.62)');
     ctx.fillStyle = scrim;
     ctx.fillRect(0, 0, width, height);
   } catch {
     const grad = ctx.createLinearGradient(0, 0, width, height);
     grad.addColorStop(0, bgColor);
-    grad.addColorStop(1, '#022c22');
+    grad.addColorStop(1, '#02180f');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
   }
 
-  // Outer frame border
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(14, 14, width - 28, height - 28);
-
-  // Left accent bar
-  ctx.fillStyle = accent;
-  ctx.fillRect(14, 14, 8, height - 28);
-
-  // Avatar circle
-  const avatarX = 160;
-  const avatarY = height / 2;
-  const avatarRadius = 86;
-
-  // Accent ring behind avatar
+  // Bingkai tipis minimalis
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(avatarX, avatarY, avatarRadius + 7, 0, Math.PI * 2);
-  ctx.fillStyle = accent;
-  ctx.fill();
+  ctx.roundRect(16, 16, width - 32, height - 32, 18);
+  ctx.stroke();
+
+  // Avatar circle (ring tipis & elegan)
+  const avatarX = 148;
+  const avatarY = height / 2;
+  const avatarRadius = 76;
+
+  ctx.beginPath();
+  ctx.arc(avatarX, avatarY, avatarRadius + 4, 0, Math.PI * 2);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
 
   try {
     const avatarUrl = member.user.displayAvatarURL({ extension: 'png', size: 256 });
@@ -95,44 +92,35 @@ async function generateWelcomeCardBuffer(member, welcomeCfg) {
   } catch {
     ctx.beginPath();
     ctx.arc(avatarX, avatarY, avatarRadius, 0, Math.PI * 2);
-    ctx.fillStyle = '#1e293b';
+    ctx.fillStyle = '#0f291e';
     ctx.fill();
   }
 
-  // Text section dengan shadow tipis agar kontras maksimal
-  const textX = 290;
-  const title = (welcomeCfg.title || 'WELCOME').toUpperCase().slice(0, 32);
+  // Typography minimal & bersih
+  const textX = 264;
+  const title = (welcomeCfg.title || 'WELCOME').toUpperCase().slice(0, 28);
+  const displayName = member.user.globalName || member.user.username;
 
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-  ctx.shadowBlur = 8;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+  ctx.shadowBlur = 10;
   ctx.shadowOffsetY = 2;
 
+  // Label kecil di atas
   ctx.fillStyle = accent;
-  ctx.font = 'bold 26px sans-serif';
+  ctx.font = 'bold 18px sans-serif';
   ctx.fillText(title, textX, 108);
 
-  const displayName = member.user.globalName || member.user.username;
+  // Nama utama
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 46px sans-serif';
-  ctx.fillText(displayName.slice(0, 22), textX, 168);
+  ctx.font = 'bold 44px sans-serif';
+  ctx.fillText(displayName.slice(0, 22), textX, 162);
 
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '24px sans-serif';
-  ctx.fillText(`@${member.user.username}  •  ${member.guild.name}`, textX, 208);
+  // Subteks bersih
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+  ctx.font = '20px sans-serif';
+  ctx.fillText(`${member.guild.name}  ·  Member #${member.guild.memberCount}`, textX, 202);
   ctx.restore();
-
-  // Member count pill
-  const badgeText = `Member #${member.guild.memberCount}`;
-  ctx.font = 'bold 20px sans-serif';
-  const badgeWidth = ctx.measureText(badgeText).width + 34;
-  ctx.fillStyle = 'rgba(5, 46, 22, 0.72)';
-  ctx.fillRect(textX, 232, badgeWidth, 38);
-  ctx.strokeStyle = 'rgba(74, 222, 128, 0.65)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(textX, 232, badgeWidth, 38);
-  ctx.fillStyle = '#dcfce7';
-  ctx.fillText(badgeText, textX + 17, 258);
 
   return canvas.toBuffer('image/png');
 }
@@ -147,13 +135,21 @@ async function sendWelcomeForMember(member, overrideChannel = null) {
 
   const buffer = await generateWelcomeCardBuffer(member, cfg);
   const attachment = new AttachmentBuilder(buffer, { name: 'welcome-card.png' });
+  const accent = isValidHexColor(cfg.accentColor) ? cfg.accentColor : '#22c55e';
   const messageText = formatTemplate(
-    cfg.subtitle || 'Selamat datang {user}! Kamu member ke-{memberCount}.',
+    cfg.subtitle || 'Selamat datang di **{server}**, {user}.',
     member
   );
 
+  const embed = new EmbedBuilder()
+    .setColor(accent)
+    .setDescription(messageText)
+    .setImage('attachment://welcome-card.png')
+    .setFooter({ text: `${member.guild.name} • Member #${member.guild.memberCount}` });
+
   await channel.send({
-    content: messageText,
+    content: `<@${member.id}>`,
+    embeds: [embed],
     files: [attachment],
   });
   return true;
