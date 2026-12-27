@@ -1,8 +1,16 @@
 const express = require('express');
 
-function startHttpServer({ client, onTakoDonation, onLynkOrder }) {
+function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, getPublicVouches }) {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+
+  // CORS header agar Website kamu bisa langsung fetch GET /api/vouches
+  app.use((req, res, next) => {
+    res.header('Access-Control-Allow-Origin', '*');
+    res.header('Access-Control-Allow-Headers', 'Content-Type, x-api-key, x-lynk-secret, x-tako-secret');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
 
   const startedAt = new Date();
 
@@ -74,9 +82,33 @@ function startHttpServer({ client, onTakoDonation, onLynkOrder }) {
     }
   });
 
+  // 2-Way Vouch API: Website ambil daftar ulasan dari Discord
+  // GET /api/vouches?product=restoflow
+  app.get('/api/vouches', (req, res) => {
+    const data = getPublicVouches ? getPublicVouches(req.query.product || null) : { stats: { count: 0, avg: 0 }, vouches: [] };
+    res.json({ ok: true, ...data });
+  });
+
+  // 2-Way Vouch Webhook: Website kirim ulasan baru -> tampil otomatis di #testimoni Discord
+  // POST /webhook/vouch
+  app.post('/webhook/vouch', async (req, res) => {
+    const expectedKey = process.env.WEBSITE_API_KEY;
+    const providedKey = req.headers['x-api-key'] || req.query.secret;
+    if (expectedKey && providedKey !== expectedKey) {
+      return res.status(401).json({ ok: false, error: 'Unauthorized: invalid api key' });
+    }
+    try {
+      const result = onWebsiteVouch ? await onWebsiteVouch(req.body || {}) : { delivered: 0 };
+      return res.json({ ok: true, delivered: result.delivered });
+    } catch (err) {
+      console.error('[Webhook Vouch] Error:', err);
+      return res.status(500).json({ ok: false, error: 'Internal error processing vouch' });
+    }
+  });
+
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, () => {
-    console.log(`[HTTP] Server aktif di port ${port} (healthcheck: /, webhooks: /webhook/tako, /webhook/lynk)`);
+    console.log(`[HTTP] Server aktif di port ${port} (webhooks: /webhook/tako, /webhook/lynk, /webhook/vouch | api: /api/vouches)`);
   });
 
   return app;

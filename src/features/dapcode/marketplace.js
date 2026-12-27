@@ -432,6 +432,28 @@ async function handleVouch(interaction) {
     comment,
   });
 
+  // Sync 2 arah: kirim ulasan dari Discord ke API Website jika WEBSITE_VOUCH_WEBHOOK_URL diisi
+  if (process.env.WEBSITE_VOUCH_WEBHOOK_URL) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (process.env.WEBSITE_API_KEY) headers['x-api-key'] = process.env.WEBSITE_API_KEY;
+    fetch(process.env.WEBSITE_VOUCH_WEBHOOK_URL, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        id: vouch.id,
+        source: 'discord',
+        productId: product.id,
+        productName: product.name,
+        rating: vouch.rating,
+        comment: vouch.comment,
+        authorName: interaction.user.globalName || interaction.user.username,
+        authorAvatar: interaction.user.displayAvatarURL({ extension: 'png', size: 128 }),
+        discordUserId: interaction.user.id,
+        createdAt: vouch.createdAt,
+      }),
+    }).catch((err) => console.error('[Website Vouch Sync] Error:', err.message));
+  }
+
   const stats = getVouchStats(interaction.guildId);
   const stars = '★'.repeat(rating) + '☆'.repeat(5 - rating);
   const pfp = interaction.user.displayAvatarURL({ extension: 'png', size: 128 });
@@ -458,6 +480,82 @@ async function handleVouch(interaction) {
     content: `Terima kasih atas testimoninya! Ulasan kamu sudah tampil di <#${targetCh?.id || interaction.channelId}>.`,
     ephemeral: true,
   });
+}
+
+// Terima ulasan dari Website -> simpan & tampilkan di channel #testimoni Discord
+async function broadcastWebsiteVouch(client, rawPayload) {
+  const authorName = String(rawPayload.authorName || rawPayload.name || rawPayload.customer || 'Pembeli Website').trim();
+  const productQuery = String(rawPayload.productId || rawPayload.productName || rawPayload.product || 'restoflow').trim();
+  const product = findProduct(productQuery);
+  const productId = product ? product.id : productQuery;
+  const productName = product ? product.name : productQuery;
+  const rating = Math.max(1, Math.min(5, Number(rawPayload.rating) || 5));
+  const comment = String(rawPayload.comment || rawPayload.ulasan || rawPayload.review || '').trim();
+
+  if (!comment) {
+    return { delivered: 0, error: 'Comment is required' };
+  }
+
+  const db = loadDb();
+  let delivered = 0;
+  const stars = '★'.repeat(rating) + '☆'.repeat(5 - rating);
+
+  for (const [guildId, settings] of Object.entries(db.guildSettings || {})) {
+    if (!settings.vouchChannelId) continue;
+
+    const vouch = createVouch({
+      guildId,
+      userId: `web:${authorName}`,
+      productId,
+      rating,
+      comment,
+    });
+    const stats = getVouchStats(guildId);
+
+    const embed = new EmbedBuilder()
+      .setColor('#38bdf8')
+      .setAuthor({ name: `${authorName} • Verified Buyer (Website)` })
+      .setTitle(`${stars}  (${rating}/5) — ${productName}`)
+      .setDescription(`"${comment.slice(0, 1000)}"`)
+      .setFooter({ text: `Rata-rata ${stats.avg}/5 dari ${stats.count} testimoni • ${vouch.id}` })
+      .setTimestamp();
+
+    const ch = await client.channels.fetch(settings.vouchChannelId).catch(() => null);
+    if (ch?.isTextBased()) {
+      await ch.send({ embeds: [embed] }).catch(() => {});
+      delivered += 1;
+    }
+  }
+
+  return { delivered };
+}
+
+// Public API untuk Website mengambil daftar ulasan dari Discord
+function getPublicVouches(productQuery = null) {
+  const db = loadDb();
+  let list = [...(db.vouches || [])].reverse();
+  if (productQuery) {
+    const q = String(productQuery).trim().toLowerCase();
+    list = list.filter((v) => String(v.productId || '').toLowerCase() === q);
+  }
+  const count = list.length;
+  const avg = count > 0 ? Number((list.reduce((s, v) => s + v.rating, 0) / count).toFixed(1)) : 0;
+  return {
+    stats: { count, avg },
+    vouches: list.slice(0, 50).map((v) => {
+      const prod = findProduct(v.productId);
+      return {
+        id: v.id,
+        source: String(v.userId || '').startsWith('web:') ? 'website' : 'discord',
+        authorName: String(v.userId || '').startsWith('web:') ? v.userId.slice(4) : `Discord User`,
+        productId: v.productId,
+        productName: prod ? prod.name : v.productId,
+        rating: v.rating,
+        comment: v.comment,
+        createdAt: v.createdAt,
+      };
+    }),
+  };
 }
 
 // ==========================================
@@ -577,6 +675,8 @@ module.exports = {
   handleMarketplaceModals,
   handleSetupVouch,
   handleVouch,
+  broadcastWebsiteVouch,
+  getPublicVouches,
   handleStorePanel,
   handleRulesPanel,
   handleSetupShowcase,

@@ -110,6 +110,8 @@ const {
   handleMarketplaceModals,
   handleSetupVouch,
   handleVouch,
+  broadcastWebsiteVouch,
+  getPublicVouches,
   handleStorePanel,
   handleRulesPanel,
   handleSetupShowcase,
@@ -418,11 +420,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
-// Jalankan HTTP Server (Health check 24/7 + Webhook Tako.id & Lynk.id)
+// Jalankan HTTP Server (Health check 24/7 + Webhook Tako.id, Lynk.id & 2-Way Vouch API)
 startHttpServer({
   client,
   onTakoDonation: (payload) => broadcastTakoDonation(client, payload),
   onLynkOrder: (payload) => broadcastLynkOrder(client, payload),
+  onWebsiteVouch: (payload) => broadcastWebsiteVouch(client, payload),
+  getPublicVouches,
 });
 
 client.login(token);
