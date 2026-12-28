@@ -1,6 +1,6 @@
 const express = require('express');
 
-function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, getPublicVouches }) {
+function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, onWebsiteNotification, getPublicVouches }) {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -106,9 +106,26 @@ function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, 
     }
   });
 
+  // General Website Admin Panel Notification Webhook
+  // POST /webhook/website
+  app.post('/webhook/website', async (req, res) => {
+    const expectedKey = process.env.WEBSITE_API_KEY;
+    const providedKey = req.headers['x-api-key'] || req.query.secret;
+    if (expectedKey && providedKey !== expectedKey) {
+      return res.status(401).json({ ok: false, error: 'Unauthorized: invalid api key' });
+    }
+    try {
+      const result = onWebsiteNotification ? await onWebsiteNotification(req.body || {}) : { delivered: 0 };
+      return res.json({ ok: true, delivered: result.delivered });
+    } catch (err) {
+      console.error('[Webhook Website] Error:', err);
+      return res.status(500).json({ ok: false, error: 'Internal error processing website notification' });
+    }
+  });
+
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, () => {
-    console.log(`[HTTP] Server aktif di port ${port} (webhooks: /webhook/tako, /webhook/lynk, /webhook/vouch | api: /api/vouches)`);
+    console.log(`[HTTP] Server aktif di port ${port} (webhooks: /webhook/tako, /webhook/lynk, /webhook/vouch, /webhook/website | api: /api/vouches)`);
   });
 
   return app;

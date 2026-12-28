@@ -1,4 +1,7 @@
+const path = require('path');
+const fs = require('fs');
 const {
+  AttachmentBuilder,
   EmbedBuilder,
   ActionRowBuilder,
   ButtonBuilder,
@@ -51,6 +54,7 @@ async function handleAdminCommand(interaction) {
   if (group === 'ticket') return handleAdminTicket(interaction, sub);
   if (sub === 'release') return handleAdminRelease(interaction);
   if (sub === 'stats') return handleAdminStats(interaction);
+  if (sub === 'backup') return handleAdminBackup(interaction);
 }
 
 // === 14. /admin product ===
@@ -669,7 +673,65 @@ async function handleAdminButtons(interaction) {
   return false;
 }
 
+// === 20. /admin backup & AUTO-BACKUP HARIAN ===
+const DB_FILE_PATH = path.join(__dirname, '..', '..', '..', 'data', 'dapcode.json');
+
+async function sendDatabaseBackupToChannel(channel, label = 'Manual Backup') {
+  if (!fs.existsSync(DB_FILE_PATH)) return false;
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const attachment = new AttachmentBuilder(DB_FILE_PATH, { name: `dapcode-backup-${dateStr}.json` });
+  const embed = new EmbedBuilder()
+    .setColor('#38bdf8')
+    .setTitle(`Database Backup — ${label}`)
+    .setDescription('Salinan cadangan data produk, kepemilikan, donasi, testimoni, tiket, & pengaturan server.')
+    .setFooter({ text: 'DapCode Assistant • Auto-Backup' })
+    .setTimestamp();
+
+  await channel.send({ embeds: [embed], files: [attachment] });
+  return true;
+}
+
+async function handleAdminBackup(interaction) {
+  await interaction.deferReply({ ephemeral: true });
+  const settings = getGuildSettings(interaction.guildId);
+  const targetChannelId = settings.staffChannelId || settings.bugLogChannelId || interaction.channelId;
+  const ch = await interaction.guild.channels.fetch(targetChannelId).catch(() => interaction.channel);
+
+  const ok = await sendDatabaseBackupToChannel(ch, `Manual oleh ${interaction.user.username}`);
+  if (!ok) {
+    return safeReply(interaction, { content: 'File database belum terbentuk (belum ada data tersimpan).', ephemeral: true });
+  }
+
+  addAuditLog({
+    guildId: interaction.guildId,
+    action: 'ADMIN_BACKUP',
+    actorId: interaction.user.id,
+    targetId: ch.id,
+  });
+
+  return safeReply(interaction, {
+    content: `Backup database berhasil dikirim ke <#${ch.id}>!`,
+    ephemeral: true,
+  });
+}
+
+function startDailyBackupScheduler(client) {
+  const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+  setInterval(async () => {
+    const db = loadDb();
+    for (const [, settings] of Object.entries(db.guildSettings || {})) {
+      const targetId = settings.staffChannelId || settings.bugLogChannelId;
+      if (!targetId) continue;
+      const ch = await client.channels.fetch(targetId).catch(() => null);
+      if (ch?.isTextBased()) {
+        await sendDatabaseBackupToChannel(ch, 'Auto-Backup Harian').catch(() => {});
+      }
+    }
+  }, ONE_DAY_MS);
+}
+
 module.exports = {
   handleAdminCommand,
   handleAdminButtons,
+  startDailyBackupScheduler,
 };

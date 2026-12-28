@@ -435,7 +435,8 @@ const commandBuilders = [
         .addStringOption((o) => o.setName('removed').setDescription('Fitur yang dihapus').setRequired(false))
         .addStringOption((o) => o.setName('notes').setDescription('Catatan rilis tambahan').setRequired(false))
     )
-    .addSubcommand((sub) => sub.setName('stats').setDescription('Lihat statistik lengkap DapCode Assistant')),
+    .addSubcommand((sub) => sub.setName('stats').setDescription('Lihat statistik lengkap DapCode Assistant'))
+    .addSubcommand((sub) => sub.setName('backup').setDescription('Kirim backup database JSON ke channel staf sekarang')),
 
   // === SERVER BOOST & TAKO.ID DONATION ===
   new SlashCommandBuilder()
@@ -686,6 +687,13 @@ const commandBuilders = [
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
     .addChannelOption((o) => o.setName('channel').setDescription('Channel showcase').addChannelTypes(ChannelType.GuildText).setRequired(true))
     .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan atau matikan (default: true)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('setup-website-notif')
+    .setDescription('[Admin] Atur channel notifikasi dari Admin Panel Website (/webhook/website)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel tujuan notifikasi website').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
+    .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan notifikasi website (default: true)').setRequired(false)),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {

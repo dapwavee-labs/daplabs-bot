@@ -666,6 +666,77 @@ function registerMarketplaceListeners(client) {
   });
 }
 
+// ==========================================
+// 6. WEBSITE ADMIN PANEL NOTIFICATIONS (/setup-website-notif & POST /webhook/website)
+// ==========================================
+async function handleSetupWebsiteNotif(interaction) {
+  const channel = interaction.options.getChannel('channel', true);
+  const aktif = interaction.options.getBoolean('aktif');
+  const enabled = aktif !== null ? aktif : true;
+
+  updateGuildSettings(interaction.guildId, {
+    websiteNotifChannelId: channel.id,
+    websiteNotifEnabled: enabled,
+  });
+
+  const embed = new EmbedBuilder()
+    .setColor('#38bdf8')
+    .setTitle('Notifikasi Website Admin Panel Disimpan')
+    .addFields(
+      { name: 'Channel Tujuan', value: `<#${channel.id}>`, inline: true },
+      { name: 'Status', value: enabled ? 'Aktif' : 'Nonaktif', inline: true },
+      { name: 'Endpoint Webhook', value: '`POST https://<CLOUDFLARE-WORKER-KAMU>/webhook/website`' }
+    )
+    .setFooter({ text: 'DapCode Assistant • Website Notifications' });
+
+  await safeReply(interaction, { embeds: [embed], ephemeral: true });
+}
+
+async function broadcastWebsiteNotification(client, rawPayload) {
+  const title = String(rawPayload.title || rawPayload.event || 'Notifikasi Website DapCode').slice(0, 200);
+  const message = String(rawPayload.message || rawPayload.description || rawPayload.content || '').slice(0, 3500);
+  const colorRaw = String(rawPayload.color || '#38bdf8').trim();
+  const color = /^#[0-9a-fA-F]{6}$/.test(colorRaw) ? colorRaw : '#38bdf8';
+  const url = typeof rawPayload.url === 'string' && rawPayload.url.startsWith('http') ? rawPayload.url : null;
+
+  const embed = new EmbedBuilder()
+    .setColor(color)
+    .setTitle(title)
+    .setFooter({ text: 'DapCode Website • Admin Panel' })
+    .setTimestamp();
+
+  if (message) embed.setDescription(message);
+  if (url) embed.setURL(url);
+  if (Array.isArray(rawPayload.fields)) {
+    const safeFields = rawPayload.fields
+      .filter((f) => f && f.name && f.value)
+      .slice(0, 10)
+      .map((f) => ({ name: String(f.name).slice(0, 200), value: String(f.value).slice(0, 1000), inline: Boolean(f.inline) }));
+    if (safeFields.length > 0) embed.addFields(safeFields);
+  }
+
+  // Jika payload mencantumkan channelId khusus, kirim langsung ke channel itu
+  if (rawPayload.channelId) {
+    const ch = await client.channels.fetch(String(rawPayload.channelId)).catch(() => null);
+    if (ch?.isTextBased()) {
+      await ch.send({ embeds: [embed] }).catch(() => {});
+      return { delivered: 1 };
+    }
+  }
+
+  const db = loadDb();
+  let delivered = 0;
+  for (const [, settings] of Object.entries(db.guildSettings || {})) {
+    if (!settings.websiteNotifChannelId || settings.websiteNotifEnabled === false) continue;
+    const ch = await client.channels.fetch(settings.websiteNotifChannelId).catch(() => null);
+    if (!ch || !ch.isTextBased()) continue;
+    await ch.send({ embeds: [embed] }).catch(() => {});
+    delivered += 1;
+  }
+
+  return { delivered };
+}
+
 module.exports = {
   broadcastLynkOrder,
   handleSetupLynk,
@@ -680,5 +751,7 @@ module.exports = {
   handleStorePanel,
   handleRulesPanel,
   handleSetupShowcase,
+  handleSetupWebsiteNotif,
+  broadcastWebsiteNotification,
   registerMarketplaceListeners,
 };

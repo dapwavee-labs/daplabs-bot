@@ -1,6 +1,6 @@
 require('dotenv').config();
 
-const { Client, GatewayIntentBits, Events } = require('discord.js');
+const { Client, GatewayIntentBits, Events, ActivityType } = require('discord.js');
 const { registerCommands } = require('./commands');
 const { startHttpServer } = require('./server');
 const {
@@ -57,6 +57,7 @@ const {
 const {
   handleAdminCommand,
   handleAdminButtons,
+  startDailyBackupScheduler,
 } = require('./features/dapcode/admin');
 const {
   sendBoostAnnouncement,
@@ -115,6 +116,8 @@ const {
   handleStorePanel,
   handleRulesPanel,
   handleSetupShowcase,
+  handleSetupWebsiteNotif,
+  broadcastWebsiteNotification,
   registerMarketplaceListeners,
 } = require('./features/dapcode/marketplace');
 const { getGuildConfig } = require('./configStore');
@@ -151,6 +154,24 @@ client.once(Events.ClientReady, async (readyClient) => {
   }
 
   startGiveawayScheduler(readyClient);
+  startDailyBackupScheduler(readyClient);
+
+  // Rich Rotating Status Bot
+  const activities = [
+    { name: 'RestoFlow • /products', type: ActivityType.Watching },
+    { name: 'DapCode Community', type: ActivityType.Watching },
+    { name: '/help • DapCode Assistant', type: ActivityType.Listening },
+  ];
+  let actIdx = 0;
+  const applyPresence = () => {
+    readyClient.user.setPresence({
+      activities: [activities[actIdx % activities.length]],
+      status: 'online',
+    });
+    actIdx += 1;
+  };
+  applyPresence();
+  setInterval(applyPresence, 2 * 60 * 1000);
 });
 
 // Auto Welcome Card, Auto-Role & Live Counter saat member baru bergabung
@@ -405,6 +426,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
       case 'setup-showcase':
         await handleSetupShowcase(interaction);
         break;
+      case 'setup-website-notif':
+        await handleSetupWebsiteNotif(interaction);
+        break;
       default:
         break;
     }
@@ -420,12 +444,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
-// Jalankan HTTP Server (Health check 24/7 + Webhook Tako.id, Lynk.id & 2-Way Vouch API)
+// Jalankan HTTP Server (Health check 24/7 + Webhook Tako.id, Lynk.id, Website Notif & 2-Way Vouch API)
 startHttpServer({
   client,
   onTakoDonation: (payload) => broadcastTakoDonation(client, payload),
   onLynkOrder: (payload) => broadcastLynkOrder(client, payload),
   onWebsiteVouch: (payload) => broadcastWebsiteVouch(client, payload),
+  onWebsiteNotification: (payload) => broadcastWebsiteNotification(client, payload),
   getPublicVouches,
 });
 
