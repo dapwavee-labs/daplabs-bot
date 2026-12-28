@@ -84,6 +84,9 @@ const {
   updateServerCounters,
   handleSetupAutoRole,
   applyAutoRole,
+  handleSay,
+  handleSetupJtc,
+  registerVoiceListeners,
 } = require('./features/dapcode/extras');
 const {
   handleClear,
@@ -136,12 +139,14 @@ const client = new Client({
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.GuildModeration,
+    GatewayIntentBits.GuildVoiceStates,
   ],
 });
 
 registerModerationListeners(client);
 registerEngagementListeners(client);
 registerMarketplaceListeners(client);
+registerVoiceListeners(client);
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`[Bot] Online sebagai ${readyClient.user.tag}`);
@@ -428,6 +433,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'setup-website-notif':
         await handleSetupWebsiteNotif(interaction);
+        break;
+      case 'say':
+        await handleSay(interaction);
+        break;
+      case 'setup-jtc':
+        await handleSetupJtc(interaction);
         break;
       default:
         break;

@@ -694,6 +694,22 @@ const commandBuilders = [
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addChannelOption((o) => o.setName('channel').setDescription('Channel tujuan notifikasi website').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true))
     .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan notifikasi website (default: true)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('say')
+    .setDescription('[Admin] Kirim pesan teks atau embed atas nama bot ke channel pilihan')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+    .addStringOption((o) => o.setName('pesan').setDescription('Isi pesan yang ingin dikirim').setRequired(true))
+    .addChannelOption((o) => o.setName('channel').setDescription('Channel tujuan (default: channel ini)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(false))
+    .addStringOption((o) => o.setName('judul').setDescription('Jika diisi, pesan dikirim sebagai Embed rapi').setRequired(false))
+    .addStringOption((o) => o.setName('warna').setDescription('Warna embed hex (contoh: #22c55e)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('setup-jtc')
+    .setDescription('[Admin] Aktifkan Join-to-Create Voice Room (buat room voice pribadi otomatis)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addBooleanOption((o) => o.setName('aktif').setDescription('true = Aktifkan, false = Matikan').setRequired(true))
+    .addChannelOption((o) => o.setName('channel').setDescription('Voice channel pemicu (kosongkan agar bot buatkan otomatis)').addChannelTypes(ChannelType.GuildVoice).setRequired(false)),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {

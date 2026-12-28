@@ -9,6 +9,7 @@ const {
   TextInputStyle,
   ChannelType,
   PermissionFlagsBits,
+  Events,
 } = require('discord.js');
 const {
   getGuildSettings,
@@ -567,6 +568,122 @@ async function applyAutoRole(member) {
   });
 }
 
+// ==========================================
+// 7. KIRIM PESAN SEBAGAI BOT KE CHANNEL (/say)
+// ==========================================
+async function handleSay(interaction) {
+  const channel = interaction.options.getChannel('channel') || interaction.channel;
+  const pesan = interaction.options.getString('pesan', true).trim();
+  const judul = interaction.options.getString('judul')?.trim() || null;
+  const warnaRaw = interaction.options.getString('warna')?.trim() || '#22c55e';
+  const color = /^#[0-9a-fA-F]{6}$/.test(warnaRaw) ? warnaRaw : '#22c55e';
+
+  if (judul) {
+    const embed = new EmbedBuilder()
+      .setColor(color)
+      .setTitle(judul)
+      .setDescription(pesan)
+      .setFooter({ text: 'DapCode Assistant' })
+      .setTimestamp();
+    await channel.send({ embeds: [embed] });
+  } else {
+    await channel.send({ content: pesan });
+  }
+
+  addAuditLog({
+    guildId: interaction.guildId,
+    action: 'BOT_SAY',
+    actorId: interaction.user.id,
+    targetId: channel.id,
+    details: pesan.slice(0, 100),
+  });
+
+  await safeReply(interaction, {
+    content: `Pesan berhasil dikirim ke <#${channel.id}>!`,
+    ephemeral: true,
+  });
+}
+
+// ==========================================
+// 8. JOIN-TO-CREATE VOICE ROOM (/setup-jtc)
+// ==========================================
+const tempVoiceChannels = new Set();
+
+async function handleSetupJtc(interaction) {
+  const aktif = interaction.options.getBoolean('aktif', true);
+  await interaction.deferReply({ ephemeral: true });
+
+  if (!aktif) {
+    updateGuildSettings(interaction.guildId, { jtcEnabled: false });
+    return safeReply(interaction, { content: 'Fitur Join-to-Create Voice Room dinonaktifkan.', ephemeral: true });
+  }
+
+  let triggerChannel = interaction.options.getChannel('channel');
+  if (!triggerChannel) {
+    triggerChannel = await interaction.guild.channels.create({
+      name: '➕ Buat Room',
+      type: ChannelType.GuildVoice,
+    });
+  }
+
+  updateGuildSettings(interaction.guildId, {
+    jtcEnabled: true,
+    jtcChannelId: triggerChannel.id,
+  });
+
+  await safeReply(interaction, {
+    content: `Join-to-Create Voice Room aktif di <#${triggerChannel.id}>! Member yang masuk channel itu akan otomatis dibuatkan voice room pribadi dan terhapus otomatis saat kosong.`,
+    ephemeral: true,
+  });
+}
+
+function registerVoiceListeners(client) {
+  client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
+    const guild = newState.guild || oldState.guild;
+    if (!guild) return;
+
+    // 1. Buat room baru saat member masuk ke channel pemicu
+    const settings = getGuildSettings(guild.id);
+    if (
+      settings.jtcEnabled &&
+      settings.jtcChannelId &&
+      newState.channelId === settings.jtcChannelId &&
+      newState.member &&
+      !newState.member.user.bot
+    ) {
+      const parentId = newState.channel?.parentId || undefined;
+      const displayName = newState.member.displayName.slice(0, 20);
+      const room = await guild.channels
+        .create({
+          name: `🔊 Room ${displayName}`,
+          type: ChannelType.GuildVoice,
+          parent: parentId,
+          permissionOverwrites: [
+            {
+              id: newState.member.id,
+              allow: [PermissionFlagsBits.ManageChannels, PermissionFlagsBits.MoveMembers, PermissionFlagsBits.Connect],
+            },
+          ],
+        })
+        .catch(() => null);
+
+      if (room) {
+        tempVoiceChannels.add(room.id);
+        await newState.setChannel(room).catch(() => {});
+      }
+    }
+
+    // 2. Hapus otomatis room sementara jika sudah kosong
+    if (oldState.channelId && tempVoiceChannels.has(oldState.channelId)) {
+      const oldCh = oldState.channel;
+      if (oldCh && oldCh.members.size === 0) {
+        tempVoiceChannels.delete(oldCh.id);
+        await oldCh.delete('Join-to-Create room kosong').catch(() => {});
+      }
+    }
+  });
+}
+
 module.exports = {
   handleFaqPanel,
   handleFaqSelect,
@@ -581,4 +698,7 @@ module.exports = {
   updateServerCounters,
   handleSetupAutoRole,
   applyAutoRole,
+  handleSay,
+  handleSetupJtc,
+  registerVoiceListeners,
 };
