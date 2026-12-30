@@ -720,19 +720,22 @@ async function handleIdeaModal(interaction) {
     return true;
   }
 
-  const plainMessage = [
-    `💡 **Ide Baru: ${name}**`,
-    `Dari: <@${interaction.user.id}>`,
-    '',
-    desc,
-  ].join('\n');
+  const pfp = interaction.user.displayAvatarURL({ extension: 'png', size: 128 });
+  const displayName = interaction.user.globalName || interaction.user.username;
 
-  // Kirim sebagai pesan biasa (channel teks, bukan forum) & matikan @everyone/@here/role mention
+  const ideaEmbed = new EmbedBuilder()
+    .setColor('#23896F')
+    .setAuthor({ name: `Ide dari ${displayName}`, iconURL: pfp })
+    .setDescription(`## ${name}\n${desc}`)
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
+    .setTimestamp();
+
   const sent = await targetCh.send({
-    content: plainMessage,
+    embeds: [ideaEmbed],
     allowedMentions: { parse: [] },
   });
   await sent.react('👍').catch(() => {});
+  await sent.react('👎').catch(() => {});
 
   await safeReply(interaction, {
     content: `Makasih! Ide **${name}** sudah dikirim ke <#${targetCh.id}>.`,
