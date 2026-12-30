@@ -62,10 +62,11 @@ function buildHeaderBannerPanel({
 }) {
   const filePath = bannerFile ? resolveAssetFile(bannerFile, inBannerSubdir) : null;
   const files = [];
-  const fullDescription = [`## ${heading}`, `-# ${subheading}`, '', body].join('\n');
+  const fullDescription = [`-# ${subheading}`, '', body].join('\n');
 
   const embed = new EmbedBuilder()
     .setColor(DAPWAVE_COLOR)
+    .setTitle(heading)
     .setDescription(fullDescription)
     .setFooter({ text: FOOTER_TEXT });
 
