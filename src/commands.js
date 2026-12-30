@@ -455,16 +455,16 @@ const commandBuilders = [
 
   new SlashCommandBuilder()
     .setName('setup-donation')
-    .setDescription('Atur channel notifikasi donasi dari Tako.id')
+    .setDescription('Atur channel notifikasi donasi dari BagiBagi')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addChannelOption((o) =>
-      o.setName('channel').setDescription('Channel tempat kartu donasi Tako.id dikirim').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)
+      o.setName('channel').setDescription('Channel tempat kartu donasi BagiBagi dikirim').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(true)
     )
     .addBooleanOption((o) => o.setName('aktif').setDescription('Aktifkan notifikasi donasi (default: true)').setRequired(false)),
 
   new SlashCommandBuilder()
     .setName('test-donation')
-    .setDescription('Kirim preview Tako.id Donation Card ke channel yang sudah diatur')
+    .setDescription('Kirim preview BagiBagi Donation Card ke channel yang sudah diatur')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 
   new SlashCommandBuilder()
@@ -752,19 +752,22 @@ async function registerCommands(token, clientId, guildIds = []) {
   const rest = new REST({ version: '10' }).setToken(token);
   const body = commandBuilders.map((cmd) => cmd.toJSON());
 
-  // Daftarkan ke setiap server agar slash command muncul INSTAN (tanpa nunggu cache global Discord)
-  for (const guildId of guildIds) {
-    try {
-      await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body });
-      console.log(`[Commands] Berhasil daftar ${body.length} slash command (instan) di server ${guildId}.`);
-    } catch (err) {
-      console.error(`[Commands] Gagal daftar di server ${guildId}:`, err.message);
-    }
-  }
+  if (guildIds.length > 0) {
+    // Kosongkan global commands agar TIDAK PERNAH muncul double di Discord!
+    await rest.put(Routes.applicationCommands(clientId), { body: [] }).catch(() => {});
 
-  // Tetap daftarkan global untuk server baru di masa depan
-  await rest.put(Routes.applicationCommands(clientId), { body });
-  console.log(`[Commands] Berhasil mendaftarkan ${body.length} slash command (global).`);
+    for (const guildId of guildIds) {
+      try {
+        await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body });
+        console.log(`[Commands] Berhasil daftar ${body.length} slash command (instan, tanpa duplikat) di server ${guildId}.`);
+      } catch (err) {
+        console.error(`[Commands] Gagal daftar di server ${guildId}:`, err.message);
+      }
+    }
+  } else {
+    await rest.put(Routes.applicationCommands(clientId), { body });
+    console.log(`[Commands] Berhasil mendaftarkan ${body.length} slash command (global).`);
+  }
 }
 
 module.exports = {
