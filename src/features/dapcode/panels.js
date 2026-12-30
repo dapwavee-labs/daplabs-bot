@@ -44,15 +44,14 @@ function resolveAssetFile(filename, inBannerSubdir = true) {
 
 /**
  * Fungsi seragam buatPanel untuk semua panel folder 02 sampai 17:
- * .setDescription(`## ${judul.trim()}\n-# ${subjudul.trim()}\n${isi.trim()}`)
- * Tanpa setTitle, tanpa setAuthor, tanpa baris kosong antara judul, subjudul, dan isi.
+ * .setDescription(`## ${judul.trim()}\n${isi.trim()}`)
+ * Tanpa subjudul, tanpa setTitle, rata kiri, banner di bawah, warna DapWave #23896F.
  */
 function buatPanel({
   panelKey,
   bannerFile,
   altText,
   judul,
-  subjudul,
   isi,
   fields = [],
   components = [],
@@ -60,10 +59,7 @@ function buatPanel({
 }) {
   const filePath = bannerFile ? resolveAssetFile(bannerFile, inBannerSubdir) : null;
   const files = [];
-  const description = `## ${judul.trim()}\n-# ${subjudul.trim()}\n${isi.trim()}`;
-
-  // Cetak description ke log memakai JSON.stringify untuk memastikan hanya satu \n antara judul, subjudul, dan isi
-  console.log(`[buatPanel] ${panelKey}:`, JSON.stringify(description));
+  const description = `## ${judul.trim()}\n${isi.trim()}`;
 
   const embed = new EmbedBuilder()
     .setColor(DAPWAVE_COLOR)
@@ -92,7 +88,7 @@ function buatPanel({
   };
 }
 
-// === 02–17: SEMUA PANEL WAJIB LEWAT buatPanel ===
+// === 02–17: SEMUA PANEL POLISHED TANPA SUBJUDUL ===
 
 function buildRulesPanel(settings) {
   const dontChatRef = chMention(settings.honeypotChannelId, 'dont-chat');
@@ -100,16 +96,16 @@ function buildRulesPanel(settings) {
     panelKey: '02-rules',
     bannerFile: 'rules.png',
     altText: 'Banner Peraturan DapCode',
-    judul: 'Aturan Main',
-    subjudul: 'Berlaku untuk semua member',
+    judul: 'Peraturan DapCode',
     isi: [
-      '1. Saling sopan. Tanpa SARA, hinaan, dan konten dewasa.',
-      '2. Jangan spam atau promosi tanpa izin admin.',
-      '3. ZIP yang dibeli boleh dipakai untuk usaha sendiri atau proyek klien, tapi tidak boleh dijual ulang atau dibagikan sebagai source code.',
-      '4. Jangan kirim password, kode OTP, token, atau data kartu ke siapa pun, termasuk admin.',
-      '5. Beli hanya lewat dapcode.pages.dev atau lynk.id/dapwave.',
-      `6. Jangan menulis apa pun di ${dontChatRef}. Akunmu akan otomatis di-ban.`,
-      'Melanggar bisa kena peringatan, timeout, atau ban.',
+      '1. Saling menghormati. Dilarang SARA, hinaan, dan konten dewasa.',
+      '2. Dilarang spam atau promosi tanpa izin admin.',
+      '3. Source code yang dibeli boleh dipakai untuk usaha sendiri atau proyek klien, namun dilarang dijual ulang atau dibagikan kembali.',
+      '4. Jangan pernah kirim password, kode OTP, token, atau data kartu ke siapa pun, termasuk admin.',
+      '5. Pembelian resmi hanya melalui **dapcode.pages.dev** atau **lynk.id/dapwave**.',
+      `6. Jangan mengirim pesan apa pun di ${dontChatRef} — akun akan otomatis di-ban.`,
+      '',
+      'Pelanggaran dapat dikenakan peringatan, timeout, hingga ban permanen.',
     ].join('\n'),
   });
 }
@@ -122,9 +118,8 @@ function buildAnnouncementsPanel() {
     panelKey: '03-announcements',
     bannerFile: 'announcements.png',
     altText: 'Banner Pengumuman DapCode',
-    judul: 'Info Resmi',
-    subjudul: 'Pengumuman dan pembaruan DapCode',
-    isi: 'DapCode menjual source code website siap pakai, lengkap dengan panduannya. Info penting, promo, dan perubahan aturan akan diumumkan di sini.',
+    judul: 'Pengumuman Resmi',
+    isi: 'DapCode menyediakan source code website siap pakai lengkap dengan panduannya. Seluruh informasi penting, promo, dan pembaruan resmi akan diumumkan di channel ini.',
     components: [row],
   });
 }
@@ -146,9 +141,8 @@ function buildGetRolesPanel(settings) {
     panelKey: '04-get-roles',
     bannerFile: 'get-roles.png',
     altText: 'Banner Pilih Peran DapCode',
-    judul: 'Pilih Peranmu',
-    subjudul: 'Biar dapat info cocok',
-    isi: 'Pilih yang paling cocok, boleh lebih dari satu. Klik lagi untuk melepas.',
+    judul: 'Pilih Peran',
+    isi: 'Pilih peran yang paling sesuai dengan kamu, boleh lebih dari satu. Klik tombol yang sama lagi untuk melepas peran.',
     components: [row1, row2],
   });
 }
@@ -157,7 +151,7 @@ function buildLeaderboardPanel(settings, guildId) {
   const { entries, totalDonors, grandTotal } = getDonationLeaderboard(guildId, 10);
   const isi =
     entries.length === 0
-      ? 'Belum ada donatur. Kamu bisa jadi yang pertama.'
+      ? 'Belum ada donatur saat ini. Kamu bisa jadi yang pertama mendukung DapCode.'
       : entries
           .map((e, i) => `**#${i + 1}** ${e.donator} — **${formatRupiah(e.totalAmount)}**${e.count > 1 ? ` (${e.count}x)` : ''}`)
           .join('\n');
@@ -183,8 +177,7 @@ function buildLeaderboardPanel(settings, guildId) {
     panelKey: '05-leaderboard',
     bannerFile: 'donation.png',
     altText: 'Banner Donatur Teratas DapCode',
-    judul: 'Donatur Teratas',
-    subjudul: 'Diperbarui otomatis setiap donasi',
+    judul: 'Top Donatur',
     isi,
     fields,
     components,
@@ -202,11 +195,11 @@ function buildProductShowcasePanel() {
     bannerFile: 'restoflow.png',
     altText: 'Banner RestoFlow DapCode',
     judul: 'RestoFlow',
-    subjudul: 'Website restoran, Rp100.000',
-    isi: 'Source code website restoran, siap diganti nama, menu, dan fotonya.',
+    isi: 'Source code website restoran siap pakai — tinggal ganti nama, daftar menu, dan fotonya.',
     fields: [
-      { name: 'Bentuk', value: 'File ZIP dan panduan', inline: true },
-      { name: 'Cocok untuk', value: 'Restoran, kafe, freelancer', inline: true },
+      { name: 'Harga', value: 'Rp100.000', inline: true },
+      { name: 'Bentuk', value: 'File ZIP & panduan', inline: true },
+      { name: 'Cocok untuk', value: 'Restoran, kafe, freelancer', inline: false },
     ],
     components: [row],
     inBannerSubdir: false,
@@ -220,8 +213,7 @@ function buildNewReleasesPanel(settings) {
     bannerFile: 'new-releases.png',
     altText: 'Banner Rilisan Terbaru DapCode',
     judul: 'Rilisan Terbaru',
-    subjudul: 'Otomatis dari toko DapCode',
-    isi: `Setiap produk baru di DapCode otomatis dikabarkan di channel ini. Mau diberi tahu? Ambil role Kabari Produk Baru di ${getRolesRef}.`,
+    isi: `Setiap produk baru dari DapCode otomatis dikabarkan di sini. Ingin dapat notifikasi? Ambil peran **Kabari Produk Baru** di ${getRolesRef}.`,
   });
 }
 
@@ -231,8 +223,7 @@ function buildPublicChangelogPanel() {
     bannerFile: 'public-changelog.png',
     altText: 'Banner Catatan Pembaruan DapCode',
     judul: 'Catatan Pembaruan',
-    subjudul: 'Ditambah, diperbaiki, dan diubah',
-    isi: 'Perbaikan dan tambahan di produk serta toko DapCode dicatat di sini.',
+    isi: 'Seluruh penambahan fitur, perbaikan bug, dan pembaruan produk maupun toko DapCode dicatat di sini.',
   });
 }
 
@@ -245,8 +236,7 @@ function buildReviewsPanel() {
     bannerFile: 'reviews.png',
     altText: 'Banner Ulasan Pembeli DapCode',
     judul: 'Ulasan Pembeli',
-    subjudul: 'Ditulis oleh pembeli resmi',
-    isi: 'Ulasan dari pembeli DapCode tampil di sini. Sudah beli? Tulis ulasanmu di toko. Kritik juga boleh, itu yang bikin produk kami makin bagus.',
+    isi: 'Ulasan asli dari pembeli DapCode tampil di sini. Sudah membeli? Tulis ulasanmu di toko — pujian maupun kritik sangat membantu kami berkembang.',
     components: [row],
   });
 }
@@ -256,9 +246,8 @@ function buildGeneralPanel() {
     panelKey: '10-general',
     bannerFile: 'general.png',
     altText: 'Banner General DapCode',
-    judul: 'Obrolan Santai',
-    subjudul: 'Kenalan dengan semua member',
-    isi: 'Tulis namamu, lagi bikin website apa, dan bagian yang paling bikin pusing.',
+    judul: 'Ruang Obrolan',
+    isi: 'Kenalan yuk! Tulis namamu, sedang membuat website apa, dan bagian mana yang paling menantang.',
   });
 }
 
@@ -267,9 +256,8 @@ function buildShowcasePanel() {
     panelKey: '11-showcase',
     bannerFile: 'showcase.png',
     altText: 'Banner Showcase DapCode',
-    judul: 'Tunjukkan Karyamu',
-    subjudul: 'Belum selesai juga boleh',
-    isi: 'Kirim gambar, link, dan cerita singkat tentang websitemu. Hargai karya orang lain dan beri masukan yang membantu.',
+    judul: 'Pamer Karya',
+    isi: 'Bagikan tangkapan layar, tautan, dan cerita singkat tentang websitemu. Saling apresiasi dan berikan masukan yang membangun.',
   });
 }
 
@@ -279,9 +267,8 @@ function buildDevTalkPanel(settings) {
     panelKey: '12-dev-talk',
     bannerFile: 'dev-talk.png',
     altText: 'Banner Dev Talk DapCode',
-    judul: 'Obrolan Koding',
-    subjudul: 'Error, tips, dan diskusi',
-    isi: `Mau tanya error? Tulis apa yang kamu coba, pesan errornya, dan potongan kodenya. Hapus token dan password sebelum mengirim. Masalah produk DapCode dilaporkan di ${bugRef}.`,
+    judul: 'Diskusi Koding',
+    isi: `Butuh bantuan soal error? Sertakan apa yang sudah dicoba, pesan error, dan potongan kodenya. Pastikan password dan token sudah dihapus sebelum dikirim. Untuk kendala produk DapCode, laporkan di ${bugRef}.`,
   });
 }
 
@@ -294,8 +281,7 @@ function buildSuggestionsPanel() {
     bannerFile: 'suggestions.png',
     altText: 'Banner Titip Ide DapCode',
     judul: 'Titip Ide',
-    subjudul: 'Ide terbanyak dilihat duluan',
-    isi: 'Tekan tombol di bawah, tulis idemu, lalu yang lain bisa ikut memilih.',
+    isi: 'Punya ide website yang ingin DapCode buat berikutnya? Klik tombol di bawah, tulis idemu, dan biarkan member lain ikut memilih.',
     components: [row],
   });
 }
@@ -307,14 +293,13 @@ function buildFaqPanel(settings) {
     bannerFile: 'faq.png',
     altText: 'Banner Tanya Jawab DapCode',
     judul: 'Tanya Jawab',
-    subjudul: 'Baca dulu sebelum membeli',
     isi: [
-      '**Apa yang saya dapat?**\nFile ZIP berisi source code dan panduan pemasangan.',
-      '**Bayarnya lewat mana?**\nLewat Lynk.id, dari tombol beli di dapcode.pages.dev.',
-      '**Boleh dipakai untuk klien?**\nBoleh. Yang tidak boleh adalah menjual ulang atau membagikan source code-nya.',
-      '**Bisa refund?**\nTidak, karena produknya digital. Cek demo dan detailnya dulu sebelum membeli.',
-      '**Dibuat pakai AI?**\nAda bagian yang dibantu AI.',
-      `**Ada masalah setelah beli?**\nBuat tiket di ${openTicketRef}.`,
+      '**Apa yang saya dapat?**\nFile ZIP berisi source code lengkap beserta panduan pemasangan.',
+      '**Bayarnya lewat mana?**\nMelalui Lynk.id lewat tombol beli resmi di dapcode.pages.dev.',
+      '**Boleh dipakai untuk klien?**\nBoleh. Yang dilarang adalah menjual ulang atau membagikan ulang source code-nya.',
+      '**Bisa refund?**\nTidak, karena produk bersifat digital. Pastikan cek demo dan detail produk sebelum membeli.',
+      '**Dibuat pakai AI?**\nAda bagian yang dibantu AI dan tetap dicek serta dirapikan secara manual.',
+      `**Ada kendala setelah membeli?**\nBuat tiket bantuan privat di ${openTicketRef}.`,
     ].join('\n\n'),
   });
 }
@@ -332,8 +317,7 @@ function buildOpenTicketPanel(settings) {
     bannerFile: 'open-ticket.png',
     altText: 'Banner Pusat Bantuan DapCode',
     judul: 'Pusat Bantuan',
-    subjudul: 'Hanya kamu dan tim',
-    isi: `Buat tiket privat untuk pertanyaan pembelian, pemasangan, atau produk DapCode. Siapkan nama produk dan jelaskan masalahnya. Cek ${faqRef} dulu, siapa tahu jawabannya sudah ada.`,
+    isi: `Buat tiket privat untuk pertanyaan pembelian, pemasangan, atau produk DapCode. Siapkan nama produk dan jelaskan kendalanya. Cek ${faqRef} terlebih dahulu, siapa tahu jawabannya sudah tersedia.`,
     components: [row],
   });
 }
@@ -348,9 +332,8 @@ function buildBugReportsPanel() {
     panelKey: '16-bug-reports',
     bannerFile: 'bug-reports.png',
     altText: 'Banner Laporkan Masalah DapCode',
-    judul: 'Laporkan Masalah',
-    subjudul: 'Makin lengkap, makin cepat',
-    isi: 'Tulis nama produk, langkah sampai errornya muncul, dan browser atau perangkat yang dipakai. Tambahkan screenshot kalau ada.\nStatus laporan: Baru · Dicek · Selesai · Ditutup',
+    judul: 'Lapor Bug',
+    isi: 'Sebutkan nama produk, langkah sampai error muncul, serta browser atau perangkat yang digunakan. Tambahkan screenshot bila ada.\nStatus laporan: Baru · Dicek · Selesai · Ditutup',
     components: [row],
   });
 }
@@ -360,9 +343,8 @@ function buildDontChatPanel() {
     panelKey: '17-dont-chat',
     bannerFile: 'dont-chat.png',
     altText: 'Banner Jangan Kirim Pesan',
-    judul: 'Jangan Chat',
-    subjudul: 'Channel jebakan bot spam',
-    isi: 'Akun yang menulis di sini dianggap bot spam atau akun yang dibajak, lalu otomatis di-ban dari server dan seluruh pesannya dihapus.',
+    judul: 'Jangan Kirim Pesan',
+    isi: 'Channel ini adalah jebakan otomatis untuk bot spam atau akun yang dibajak. Akun yang mengirim pesan di sini akan otomatis di-ban dan seluruh pesannya dihapus.',
   });
 }
 
