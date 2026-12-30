@@ -1,6 +1,6 @@
 require('dotenv').config();
 
-const { Client, GatewayIntentBits, Events, ActivityType } = require('discord.js');
+const { ApplicationFlags, Client, GatewayIntentBits, IntentsBitField, Events, ActivityType } = require('discord.js');
 const { registerCommands } = require('./commands');
 const { startHttpServer } = require('./server');
 const {
@@ -528,7 +528,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 // Jalankan HTTP Server (Health check 24/7 + Webhook Tako.id, Lynk.id, Website Notif & 2-Way Vouch API)
 const app = startHttpServer({
   client,
-  onTakoDonation: (payload) => broadcastTakoDonation(client, payload),
+  onTakoDonation: (payload, source) => broadcastTakoDonation(client, payload, source),
   onLynkOrder: (payload) => broadcastLynkOrder(client, payload),
   onWebsiteVouch: (payload) => broadcastWebsiteVouch(client, payload),
   onWebsiteNotification: (payload) => broadcastWebsiteNotification(client, payload),
@@ -539,4 +539,18 @@ registerDashboardApi(app, client);
 // Kalau penjaganya mati, bot ikut berhenti supaya tidak jalan dobel.
 if (process.send) process.on('disconnect', () => process.exit(0));
 
-client.login(token);
+// Anti link dan anti invite butuh isi pesan. Intent itu hanya diminta kalau sudah dinyalakan di
+// Developer Portal, karena meminta intent yang mati membuat bot gagal login.
+async function start() {
+  try {
+    const res = await fetch('https://discord.com/api/v10/applications/@me', { headers: { Authorization: `Bot ${token}` }, signal: AbortSignal.timeout(5000) });
+    const { flags = 0 } = res.ok ? await res.json() : {};
+    if (flags & (ApplicationFlags.GatewayMessageContent | ApplicationFlags.GatewayMessageContentLimited)) {
+      client.options.intents = new IntentsBitField(client.options.intents).add(GatewayIntentBits.MessageContent).freeze();
+    }
+  } catch (err) {
+    console.warn('[Bot] Intent isi pesan tidak bisa dicek:', err.message);
+  }
+  await client.login(token);
+}
+start();

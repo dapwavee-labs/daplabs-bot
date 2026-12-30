@@ -544,6 +544,8 @@ function registerLevelingListener(client) {
 }
 
 module.exports = {
+  ensureFontRegistered,
+  fitText70,
   generateLevelUpCardBuffer,
   generateRankCardBuffer,
   handleRank,

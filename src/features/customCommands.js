@@ -3,19 +3,21 @@ const { EmbedBuilder } = require('discord.js');
 const { getGuildSettings, updateGuildSettings } = require('../dapcodeStore');
 const { buildGuildCommands, isBuiltIn } = require('../commands');
 const { fill } = require('./greetings');
+const { FieldError } = require('../fieldError');
 
 const MAX = 25;
 const getCustomCommands = (guildId) => getGuildSettings(guildId).customCommands || [];
 
 function cleanCommands(list) {
   const seen = new Set();
-  return (Array.isArray(list) ? list : []).slice(0, MAX).map((c) => {
+  return (Array.isArray(list) ? list : []).slice(0, MAX).map((c, i) => {
+    const bad = (message, field) => { throw new FieldError(message, `list.${i}.${field}`); };
     const name = String(c.name || '').trim().toLowerCase().replace(/^\//, '');
     const reply = String(c.reply || '').trim().slice(0, 2000);
-    if (!/^[a-z0-9_-]{1,32}$/.test(name)) throw new Error('Nama command cuma boleh huruf, angka, dan strip.');
-    if (isBuiltIn(name)) throw new Error(`/${name} sudah dipakai bot. Pilih nama lain.`);
-    if (seen.has(name)) throw new Error(`/${name} ada dua.`);
-    if (!reply) throw new Error(`Balasan /${name} masih kosong.`);
+    if (!/^[a-z0-9_-]{1,32}$/.test(name)) bad(name ? 'Cuma boleh huruf, angka, dan strip.' : 'Namanya masih kosong.', 'name');
+    if (isBuiltIn(name)) bad(`/${name} sudah dipakai bot. Pilih nama lain.`, 'name');
+    if (seen.has(name)) bad(`/${name} ada dua.`, 'name');
+    if (!reply) bad('Balasannya masih kosong.', 'reply');
     seen.add(name);
     return {
       name,

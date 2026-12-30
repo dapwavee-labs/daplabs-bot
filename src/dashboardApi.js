@@ -1,9 +1,13 @@
 // API untuk dashboard web. Mati total kalau DASHBOARD_KEY belum diisi.
 const crypto = require('crypto');
-const { ChannelType, PermissionFlagsBits } = require('discord.js');
+const { ApplicationFlags, ChannelType, PermissionFlagsBits } = require('discord.js');
 const { getGuildSettings, updateGuildSettings, getLevelLeaderboard } = require('./dapcodeStore');
 const { readStats } = require('./features/stats');
-const { getGreeting, saveGreeting, fill, buildEmbed } = require('./features/greetings');
+const { getGreeting, saveGreeting } = require('./features/greetings');
+const { listUploads, isPicture } = require('./features/pictures');
+const { FieldError } = require('./fieldError');
+const { webhookStatus } = require('./webhookAuth');
+const { registerPages, readModeration, saveModeration, countOpen } = require('./dashboardPages');
 const { getCustomCommands, saveCustomCommands, syncCommands } = require('./features/customCommands');
 const { sendGreeting } = require('./features/welcomeCard');
 const { getLevelConfig, sendLevelUp } = require('./features/dapcode/leveling');
@@ -15,7 +19,9 @@ const URL_FIELDS = ['authorIcon', 'image', 'footerIcon'];
 const CHANNEL_SETTINGS = [
   'rulesChannelId', 'getRolesChannelId', 'newReleasesChannelId', 'generalChannelId',
   'suggestionsChannelId', 'openTicketChannelId', 'faqChannelId', 'bugPanelChannelId',
-  'reviewsChannelId', 'donationLeaderboardChannelId', 'productShowcaseChannelId', 'staffChannelId',
+  'announcementsChannelId', 'changelogChannelId', 'showcaseChannelId', 'devTalkChannelId',
+  'reviewsChannelId', 'productShowcaseChannelId', 'donationChannelId', 'donationLeaderboardChannelId',
+  'lynkChannelId', 'websiteNotifChannelId', 'vouchChannelId', 'staffChannelId',
 ];
 
 const str = (v, max) => String(v ?? '').slice(0, max);
@@ -37,54 +43,65 @@ async function assignableRoles(guild) {
 async function pickers(guild) {
   const channels = new Set((await textChannels(guild)).map((c) => c.id));
   const roles = new Set((await assignableRoles(guild)).map((r) => r.id));
-  const pick = (set, label) => (id) => {
+  const pick = (set, label) => (id, field) => {
     if (!id) return null;
-    if (!set.has(id)) throw new Error(`${label} tidak ditemukan atau tidak bisa dipakai bot.`);
+    if (!set.has(id)) throw new FieldError(`${label} itu sudah tidak ada atau tidak bisa dipakai bot.`, field);
     return id;
   };
-  return { channel: pick(channels, 'Channel'), role: pick(roles, 'Role') };
+  const picture = (key, field, allowCard = false) => {
+    if (!key || (allowCard && key === 'card')) return key || '';
+    if (typeof key !== 'string' || !isPicture(guild.id, key)) throw new FieldError('Gambar itu sudah dihapus. Pilih yang lain.', field);
+    return key;
+  };
+  return { channel: pick(channels, 'Channel'), role: pick(roles, 'Role'), picture };
 }
 
 // Hanya field yang dikenal yang disimpan.
-function cleanGreeting(body, pick) {
+function cleanGreeting(body, pick, allowCard = true) {
   const out = {
     enabled: body.enabled === true,
-    card: body.card === true,
+    picture: pick.picture(body.picture, 'picture', allowCard),
+    cardBackground: pick.picture(body.cardBackground, 'cardBackground'),
     content: str(body.content, 2000),
     cardTitle: str(body.cardTitle, 40),
-    channelId: pick.channel(body.channelId),
+    channelId: pick.channel(body.channelId, 'channelId'),
   };
-  if (out.enabled && !out.channelId) throw new Error('Pilih channel dulu sebelum diaktifkan.');
+  if (out.enabled && !out.channelId) throw new FieldError('Pilih channelnya dulu.', 'channelId');
   const e = body.embed || {};
   out.embed = { enabled: e.enabled === true, thumbnail: e.thumbnail === true, timestamp: e.timestamp === true };
   out.embed.color = /^#[0-9a-f]{6}$/i.test(e.color) ? e.color : '#22c55e';
   for (const [key, max] of Object.entries(EMBED_LIMITS)) out.embed[key] = str(e[key], max);
   for (const key of URL_FIELDS) {
     const url = str(e[key], 1000).trim();
-    if (url && !/^https:\/\/\S+$/.test(url)) throw new Error('Link gambar atau icon harus diawali https://');
+    if (url && !/^https:\/\/\S+$/.test(url)) throw new FieldError('Linknya harus diawali https://', `embed.${key}`);
     out.embed[key] = url;
   }
-  const embedKosong = !out.embed.title && !out.embed.description && !out.embed.authorName && !out.embed.footerText && !out.embed.image;
-  if (out.embed.enabled && embedKosong) throw new Error('Embed masih kosong. Isi judul atau deskripsinya dulu.');
-  if (out.enabled && !out.content.trim() && !out.card && !out.embed.enabled) throw new Error('Isi pesannya masih kosong.');
+  const embedKosong = !out.embed.title && !out.embed.description && !out.embed.authorName && !out.embed.footerText && !out.embed.image && !out.picture;
+  if (out.embed.enabled && embedKosong) throw new FieldError('Isi judul atau deskripsi embed dulu.', 'embed.title');
+  if (out.enabled && !out.content.trim() && !out.picture && !out.embed.enabled) throw new FieldError('Isi pesannya masih kosong.', 'content');
   return out;
 }
 
+const cleanAnnouncement = (body, pick) => ({
+  ...cleanGreeting({ ...body, enabled: true, embed: { ...body.embed, thumbnail: false } }, pick, false),
+  mention: ['everyone', 'here'].includes(body.mention) ? body.mention : null,
+});
+
 function cleanLevel(body, pick) {
   const seen = new Set();
-  const roles = (Array.isArray(body.roles) ? body.roles : []).slice(0, 10).map((r) => {
+  const roles = (Array.isArray(body.roles) ? body.roles : []).slice(0, 10).map((r, i) => {
     const level = Number(r.level);
-    const roleId = pick.role(r.roleId);
-    if (!Number.isInteger(level) || level < 1 || level > 500) throw new Error('Level hadiah harus angka 1 sampai 500.');
-    if (!roleId) throw new Error(`Pilih role untuk hadiah Level ${level}.`);
-    if (seen.has(level)) throw new Error(`Hadiah Level ${level} ada dua.`);
+    const roleId = pick.role(r.roleId, `roles.${i}.roleId`);
+    if (!Number.isInteger(level) || level < 1 || level > 500) throw new FieldError('Isi angka 1 sampai 500.', `roles.${i}.level`);
+    if (!roleId) throw new FieldError('Pilih rolenya dulu.', `roles.${i}.roleId`);
+    if (seen.has(level)) throw new FieldError(`Level ${level} sudah ada.`, `roles.${i}.level`);
     seen.add(level);
     return { level, roleId };
   });
   return {
     enabled: body.enabled === true,
     card: body.card === true,
-    channelId: pick.channel(body.channelId),
+    channelId: pick.channel(body.channelId, 'channelId'),
     multiplier: [0.5, 1, 1.5, 2, 3].includes(Number(body.multiplier)) ? Number(body.multiplier) : 1,
     message: str(body.message, 1500).trim(),
     roles: roles.sort((a, b) => a.level - b.level),
@@ -101,7 +118,30 @@ const PERMISSIONS = {
   ManageRoles: 'Atur role',
   ManageChannels: 'Atur channel',
   MentionEveryone: 'Sebut @everyone',
+  AddReactions: 'Pasang reaksi',
+  ManageMessages: 'Hapus pesan',
+  ModerateMembers: 'Timeout member',
+  KickMembers: 'Kick member',
+  BanMembers: 'Ban member',
+  CreatePrivateThreads: 'Buat tiket privat',
+  SendMessagesInThreads: 'Balas di tiket',
+  ManageThreads: 'Tutup tiket',
 };
+
+// Intent dibaca dari Discord Developer Portal, bukan ditebak dari bot yang sedang online.
+let flagsCache = { at: 0, bits: null };
+async function readIntents(client) {
+  if (Date.now() - flagsCache.at > 30000) {
+    const app = await client.application?.fetch().catch(() => null);
+    flagsCache = { at: Date.now(), bits: app ? app.flags.bitfield : null };
+  }
+  const { bits } = flagsCache;
+  const state = (...flags) => (bits === null ? null : flags.some((f) => (Number(bits) & f) !== 0));
+  return {
+    members: state(ApplicationFlags.GatewayGuildMembers, ApplicationFlags.GatewayGuildMembersLimited),
+    messages: state(ApplicationFlags.GatewayMessageContent, ApplicationFlags.GatewayMessageContentLimited),
+  };
+}
 
 async function readConnection(client, guild, channels) {
   const me = await guild.members.fetchMe();
@@ -114,8 +154,11 @@ async function readConnection(client, guild, channels) {
   const need = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
   const appId = client.application?.id || client.user.id;
   const bits = Object.keys(PERMISSIONS).reduce((sum, k) => sum | PermissionFlagsBits[k], 0n);
+  const ping = Math.round(client.ws?.ping ?? -1);
   return {
-    ping: Math.max(0, Math.round(client.ws?.ping ?? 0)),
+    ping: ping > 0 ? ping : null, // Discord baru mengukur beberapa detik setelah bot nyala
+    intents: await readIntents(client),
+    webhooks: webhookStatus(),
     permissions: Object.entries(PERMISSIONS).map(([k, label]) => ({ label, ok: me.permissions.has(PermissionFlagsBits[k]) })),
     blocked: channels.filter((c) => used.has(c.id) && !c.permissionsFor(me)?.has(need)).map((c) => c.name),
     portal: `https://discord.com/developers/applications/${appId}/bot`,
@@ -136,20 +179,6 @@ async function topMembers(guild) {
   }));
 }
 
-async function sendAnnouncement(guild, body, pick) {
-  const msg = cleanGreeting({ ...body, enabled: true, card: false, embed: { ...body.embed, thumbnail: false } }, pick);
-  const mention = ['everyone', 'here'].includes(body.mention) ? body.mention : null;
-  const me = await guild.members.fetchMe();
-  const channel = await guild.channels.fetch(msg.channelId);
-  const embed = buildEmbed(msg.embed, me);
-  const content = [mention && `@${mention}`, fill(msg.content, me)].filter(Boolean).join('\n').slice(0, 2000);
-  await channel.send({
-    content: content || undefined,
-    embeds: embed ? [embed] : [],
-    allowedMentions: { parse: mention ? ['everyone'] : [] },
-  });
-}
-
 function readModules(guildId) {
   const s = getGuildSettings(guildId);
   const autoRole = s.memberRoleId || s.autoRoleId || null;
@@ -158,23 +187,27 @@ function readModules(guildId) {
     autorole: { enabled: Boolean(autoRole) && s.autoRoleEnabled !== false, roleId: autoRole },
     level: getLevelConfig(guildId),
     commands: { list: getCustomCommands(guildId) },
+    moderation: readModeration(guildId),
     channels: Object.fromEntries(CHANNEL_SETTINGS.map((k) => [k, s[k] || null])),
   };
 }
 
-function saveModule(guildId, name, body, pick) {
+async function saveModule(guild, name, body, pick) {
+  const guildId = guild.id;
+  if (name === 'commands') return saveCustomCommands(guild, body.list);
+  if (name === 'moderation') return saveModeration(guild, body, pick);
   if (GREETINGS.includes(name)) return saveGreeting(guildId, name, cleanGreeting(body, pick));
   if (name === 'level') return updateGuildSettings(guildId, { level: cleanLevel(body, pick) });
   if (name === 'autorole') {
-    const roleId = pick.role(body.roleId);
-    if (body.enabled === true && !roleId) throw new Error('Pilih role dulu sebelum diaktifkan.');
+    const roleId = pick.role(body.roleId, 'roleId');
+    if (body.enabled === true && !roleId) throw new FieldError('Pilih rolenya dulu.', 'roleId');
     return updateGuildSettings(guildId, { autoRoleId: roleId, memberRoleId: roleId, autoRoleEnabled: body.enabled === true });
   }
   // Yang tidak berubah dilewati, supaya channel yang sudah dihapus tidak menggagalkan simpan.
   const current = getGuildSettings(guildId);
   const patch = {};
   for (const key of CHANNEL_SETTINGS) {
-    if ((body[key] || null) !== (current[key] || null)) patch[key] = pick.channel(body[key]);
+    if ((body[key] || null) !== (current[key] || null)) patch[key] = pick.channel(body[key], key);
   }
   return updateGuildSettings(guildId, patch);
 }
@@ -231,7 +264,7 @@ function registerDashboardApi(app, client) {
       res.json(await handler(req, guild));
     } catch (err) {
       const noAccess = [50001, 50013].includes(err.code);
-      res.status(400).json({ error: noAccess ? 'Bot belum punya izin. Cek halaman Koneksi.' : err.message });
+      res.status(400).json({ error: noAccess ? 'Bot belum punya izin. Cek halaman Koneksi.' : err.message, field: err.field });
     }
   };
 
@@ -257,26 +290,23 @@ function registerDashboardApi(app, client) {
       channels: channels.map((c) => ({ id: c.id, name: c.name })),
       roles: (await assignableRoles(guild)).map((r) => ({ id: r.id, name: r.name, color: r.hexColor })),
       modules: readModules(guild.id),
+      pictures: listUploads(guild.id),
+      open: countOpen(guild.id),
       stats: readStats(guild.id),
       top: await topMembers(guild),
       connection: await readConnection(client, guild, channels),
     };
   }));
 
-  app.put('/api/dashboard/guilds/:guildId/:name', route([...GREETINGS, 'autorole', 'level', 'channels', 'commands'], async (req, guild) => {
-    if (req.params.name === 'commands') {
-      await saveCustomCommands(guild, req.body?.list);
-      return readModules(guild.id);
-    }
-    saveModule(guild.id, req.params.name, req.body || {}, await pickers(guild));
+  const MODULES = [...GREETINGS, 'autorole', 'level', 'channels', 'moderation', 'commands'];
+  app.put('/api/dashboard/guilds/:guildId/:name', route(MODULES, async (req, guild) => {
+    await saveModule(guild, req.params.name, req.body || {}, await pickers(guild));
     return readModules(guild.id);
   }));
 
-  app.post('/api/dashboard/guilds/:guildId/:name/send', route(['announce', 'commands'], async (req, guild) => {
-    if (req.params.name === 'commands') return { total: (await syncCommands(guild)).size };
-    await sendAnnouncement(guild, req.body || {}, await pickers(guild));
-    return { ok: true };
-  }));
+  app.post('/api/dashboard/guilds/:guildId/:name/send', route(['commands'], async (_req, guild) => ({ total: (await syncCommands(guild)).size })));
+
+  registerPages(app, client, route, { pickers, readModules, saveModule, cleanAnnouncement, moduleNames: MODULES });
 
   // Kirim contoh memakai akun bot sebagai "member".
   app.post('/api/dashboard/guilds/:guildId/:name/test', route([...GREETINGS, 'level'], async (req, guild) => {

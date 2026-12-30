@@ -34,17 +34,17 @@ const { checkRateLimit, safeReply } = require('../../utils/rateLimiter');
 function normalizeLynkPayload(raw) {
   const msgData = raw?.data?.message_data || raw?.message_data || raw?.data || raw || {};
   const email = String(
-    msgData.email || msgData.customer_email || msgData.buyer_email || raw.email || ''
+    msgData.customer?.email || msgData.email || msgData.customer_email || msgData.buyer_email || raw.email || ''
   ).trim().toLowerCase();
   const productName = String(
-    msgData.product_name || msgData.item_name || msgData.title || raw.product || 'Produk DapCode'
+    msgData.items?.[0]?.title || msgData.product_name || msgData.item_name || msgData.title || raw.product || 'Produk DapCode'
   ).trim();
   const customerName = String(
-    msgData.customer_name || msgData.buyer_name || msgData.name || raw.customer || 'Customer'
+    msgData.customer?.name || msgData.customer_name || msgData.buyer_name || msgData.name || raw.customer || 'Customer'
   ).trim();
   const rawTotal = msgData.totals?.grandTotal ?? msgData.total ?? msgData.amount ?? raw.amount ?? 0;
   const amount = Number(String(rawTotal).replace(/[^\d.-]/g, '')) || 0;
-  const status = String(msgData.status || raw.status || 'SUCCESS').toUpperCase();
+  const status = String(raw?.data?.message_action || msgData.status || raw.status || 'SUCCESS').toUpperCase();
 
   const matchedProduct = findProduct(productName);
   return {
@@ -54,14 +54,15 @@ function normalizeLynkPayload(raw) {
     customerName,
     amount,
     status,
+    refId: msgData.refId ? String(msgData.refId).slice(0, 200) : null,
   };
 }
 
 async function broadcastLynkOrder(client, rawPayload) {
   const order = normalizeLynkPayload(rawPayload);
-  if (order.email) {
-    recordLynkOrder(order);
-  }
+  // Lynk.id bisa mengirim kabar yang sama dua kali. Yang sudah tercatat dilewati.
+  if (order.refId && loadDb().lynkOrders.some((o) => o.refId === order.refId)) return { delivered: 0, order };
+  if (order.email || order.refId) recordLynkOrder(order);
 
   const db = loadDb();
   let delivered = 0;

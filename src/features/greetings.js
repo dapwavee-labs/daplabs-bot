@@ -20,13 +20,13 @@ const DEFAULTS = {
       '3. Lihat produk terbaru di {releases}',
       '4. Kenalan di {general}, lagi bikin website apa?',
     ].join('\n'),
-    card: true,
+    picture: 'card',
     cardTitle: 'SELAMAT DATANG',
   },
   boost: {
     content: 'Terima kasih {user}! 🌟',
-    card: false,
-    cardTitle: '',
+    picture: 'card',
+    cardTitle: 'MAKASIH BOOST-NYA',
     embed: {
       enabled: true,
       color: '#f47fff',
@@ -35,7 +35,7 @@ const DEFAULTS = {
       timestamp: true,
     },
   },
-  leave: { content: '**{username}** baru saja keluar dari {server}.', card: false, cardTitle: '' },
+  leave: { content: '**{username}** baru saja keluar dari {server}.', picture: 'card', cardTitle: 'SAMPAI JUMPA' },
 };
 
 const CHANNEL_KEYS = { join: 'welcomeChannelId', leave: 'leaveChannelId', boost: 'boostChannelId' };
@@ -51,9 +51,15 @@ function getGreeting(guildId, type) {
     leave: saved.enabled ?? false,
     boost: Boolean(channelId) && settings.boostEnabled !== false, // dipakai juga oleh /setup-boost
   }[type];
+  // Data lama hanya mengenal card nyala atau mati, dan hanya untuk member masuk.
+  const picture = saved.picture ?? (type === 'join' && saved.card === false ? '' : DEFAULTS[type].picture);
+  const { card, ...rest } = saved;
   return {
+    cardBackground: '',
     ...DEFAULTS[type],
-    ...saved,
+    ...rest,
+    cardTitle: saved.cardTitle || DEFAULTS[type].cardTitle,
+    picture,
     enabled,
     channelId,
     embed: { ...EMPTY_EMBED, ...DEFAULTS[type].embed, ...saved.embed },

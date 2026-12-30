@@ -351,6 +351,7 @@ function registerModerationListeners(client) {
 }
 
 module.exports = {
+  logToModLogs,
   handleClear,
   handleWarn,
   handleWarnings,

@@ -5,6 +5,7 @@ const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 const { getGuildConfig, updateGuildConfig } = require('../configStore');
 const { getGuildSettings } = require('../dapcodeStore');
 const { getGreeting, saveGreeting, fill, buildEmbed } = require('./greetings');
+const { pictureFile, pictureAttachment } = require('./pictures');
 
 const BG_PATH = path.join(__dirname, '..', '..', 'assets', 'welcome-latar-bot.jpg');
 const FONT_PATH = path.join(__dirname, '..', '..', 'assets', 'font', 'Gantari-Variable.ttf');
@@ -45,7 +46,7 @@ function fitText(ctx, rawText, maxWidth, maxSize, minSize, weight) {
   return { text: `${cut.join('').trimEnd()}...`, fontSize: minSize };
 }
 
-async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount, title = 'SELAMAT DATANG' }) {
+async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount, title = 'SELAMAT DATANG', subtitle, background }) {
   ensureFontRegistered();
 
   const width = 1024;
@@ -55,8 +56,11 @@ async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount, 
 
   // 1. Background: aset/welcome-latar-bot.jpg
   try {
-    const bgImg = await loadImage(BG_PATH);
-    ctx.drawImage(bgImg, 0, 0, width, height);
+    const bgImg = await loadImage(background || BG_PATH);
+    // Latar unggahan dipotong dari tengah supaya tidak gepeng.
+    const scale = Math.max(width / bgImg.width, height / bgImg.height);
+    const [w, h] = [bgImg.width * scale, bgImg.height * scale];
+    ctx.drawImage(bgImg, (width - w) / 2, (height - h) / 2, w, h);
   } catch {
     ctx.fillStyle = '#0f3d2e';
     ctx.fillRect(0, 0, width, height);
@@ -118,7 +122,7 @@ async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount, 
   ctx.fillText(fittedName.text, 512, 335);
 
   // "Kamu anggota ke-[jumlah] di DapCode": tengah x 512, y 374, 22 px, tebal 500, #CFE5D6
-  const subtitleText = `Kamu anggota ke-${memberCount} di DapCode`;
+  const subtitleText = subtitle || `Kamu anggota ke-${memberCount} di DapCode`;
   const fittedSub = fitText(ctx, subtitleText, 400, 22, 16, 500);
   ctx.fillStyle = '#CFE5D6';
   ctx.font = `500 ${fittedSub.fontSize}px "Gantari", sans-serif`;
@@ -127,7 +131,30 @@ async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount, 
   return canvas.toBuffer('image/png');
 }
 
-// type: 'join' (member masuk) atau 'leave' (member keluar)
+const SUBTITLES = {
+  leave: (guild) => `Sekarang ada ${guild.memberCount} anggota di ${guild.name}`,
+  boost: (guild) => `Server sekarang punya ${guild.premiumSubscriptionCount || 0} boost`,
+};
+
+async function greetingPicture(member, type, cfg) {
+  if (cfg.picture !== 'card') return pictureAttachment(member.guild.id, cfg.picture);
+  try {
+    const buffer = await generateWelcomeCardBuffer({
+      displayName: member.user.globalName || member.user.username,
+      avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
+      memberCount: member.guild.memberCount,
+      title: cfg.cardTitle,
+      subtitle: SUBTITLES[type]?.(member.guild),
+      background: pictureFile(member.guild.id, cfg.cardBackground),
+    });
+    return new AttachmentBuilder(buffer, { name: 'kartu-dapcode.png' });
+  } catch (err) {
+    console.error('[WelcomeCard] Gagal membuat gambar, mengirim pesan teks saja:', err.message);
+    return null;
+  }
+}
+
+// type: 'join' (member masuk), 'leave' (member keluar), atau 'boost'
 async function sendGreeting(member, type, overrideChannel = null) {
   const cfg = getGreeting(member.guild.id, type);
   const channelId = overrideChannel ? overrideChannel.id : cfg.channelId;
@@ -136,23 +163,12 @@ async function sendGreeting(member, type, overrideChannel = null) {
   const channel = overrideChannel || (await member.guild.channels.fetch(channelId).catch(() => null));
   if (!channel || !channel.isTextBased()) return false;
 
-  const files = [];
-  if (cfg.card) {
-    try {
-      const buffer = await generateWelcomeCardBuffer({
-        displayName: member.user.globalName || member.user.username,
-        avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
-        memberCount: member.guild.memberCount,
-        title: cfg.cardTitle,
-      });
-      files.push(new AttachmentBuilder(buffer, { name: 'welcome-dapcode.png' }));
-    } catch (err) {
-      console.error('[WelcomeCard] Gagal membuat gambar, mengirim pesan teks saja:', err.message);
-    }
-  }
-
+  const picture = await greetingPicture(member, type, cfg);
+  const files = picture ? [picture] : [];
   const content = fill(cfg.content, member).slice(0, 2000);
   const embed = buildEmbed(cfg.embed, member);
+  // Embed menyala: gambarnya masuk ke dalam embed, kecuali embed sudah punya gambar sendiri.
+  if (embed && picture && !cfg.embed.image) embed.setImage(`attachment://${picture.name}`);
   if (!content && !embed && !files.length) return false;
 
   await channel.send({

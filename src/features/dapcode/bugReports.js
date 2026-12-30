@@ -498,6 +498,24 @@ async function handleBugReportModal(interaction) {
   }
 }
 
+// Mengubah status lalu memperbarui pesan laporannya di Discord, tanpa membuat pesan baru.
+async function setBugStatus(guild, reportId, status, actorId) {
+  if (!Object.hasOwn(STATUS_STYLE, status) || getBugReportById(reportId)?.guildId !== guild.id) return null;
+  const updated = updateBugReport(reportId, { status }, { actorId, recordStatusChange: true });
+  addAuditLog({ guildId: guild.id, action: `BUG_STATUS_${status.toUpperCase()}`, actorId, targetId: updated.id, details: `Status diubah menjadi ${status}` });
+
+  const embeds = [buildPublicBugReportEmbed(updated, findProduct(updated.productId))];
+  const edit = async (channelId, messageId, components) => {
+    if (!channelId || !messageId) return;
+    const channel = await guild.channels.fetch(channelId).catch(() => null);
+    const message = await channel?.messages.fetch(messageId).catch(() => null);
+    await message?.edit({ embeds, components }).catch(() => {});
+  };
+  await edit(updated.publicChannelId, updated.publicMessageId, buildPublicBugReportButtons());
+  await edit(updated.staffChannelId, updated.staffMessageId, buildStaffBugButtons(updated.id, updated.status));
+  return updated;
+}
+
 async function handleBugReportButtons(interaction) {
   const id = interaction.customId;
 
@@ -550,41 +568,13 @@ async function handleBugReportButtons(interaction) {
     }
 
     const [, newStatus, reportId] = id.split(':');
-    const updated = updateBugReport(
-      reportId,
-      { status: newStatus },
-      { actorId: interaction.user.id, recordStatusChange: true }
-    );
+    const updated = await setBugStatus(interaction.guild, reportId, newStatus, interaction.user.id);
     if (!updated) {
       await safeReply(interaction, { content: 'Laporan tidak ditemukan.', ephemeral: true });
       return true;
     }
-
-    addAuditLog({
-      guildId: interaction.guildId,
-      action: `BUG_STATUS_${newStatus.toUpperCase()}`,
-      actorId: interaction.user.id,
-      targetId: updated.id,
-      details: `Status diubah menjadi ${newStatus}`,
-    });
-
-    const prod = findProduct(updated.productId);
-
-    // Edit embed laporan di channel publik 🐛〢bug-reports (tanpa membuat pesan baru)
-    if (updated.publicChannelId && updated.publicMessageId) {
-      const pubCh = await interaction.guild.channels.fetch(updated.publicChannelId).catch(() => null);
-      const pubMsg = pubCh ? await pubCh.messages.fetch(updated.publicMessageId).catch(() => null) : null;
-      if (pubMsg) {
-        await pubMsg.edit({
-          embeds: [buildPublicBugReportEmbed(updated, prod)],
-          components: buildPublicBugReportButtons(),
-        }).catch(() => {});
-      }
-    }
-
-    // Edit embed kartu staf di 📋〢bug-report-logs
     await interaction.update({
-      embeds: [buildPublicBugReportEmbed(updated, prod)],
+      embeds: [buildPublicBugReportEmbed(updated, findProduct(updated.productId))],
       components: buildStaffBugButtons(updated.id, updated.status),
     });
     return true;
@@ -594,6 +584,7 @@ async function handleBugReportButtons(interaction) {
 }
 
 module.exports = {
+  setBugStatus,
   handleBugReportCommand,
   handleBugReportSelect,
   handleBugReportModal,

@@ -10,3 +10,14 @@ Kunci tidak pernah dikirim lewat jaringan. Browser hanya mengirim tanda tangan y
 ## Bot tetap nyala 24 jam
 
 Jalankan bot dengan `src/index.js`. File itu menjaga `src/bot.js`: menyalakannya lagi kalau mati, dan menarik versi baru dari branch GitHub yang dipakai tiap 5 menit. Kalau versi baru langsung rusak, bot kembali ke versi sebelumnya. Folder bot harus hasil `git clone`. Matikan dengan `AUTO_UPDATE=0`.
+
+## Webhook
+
+Semua kiriman ditolak kalau kuncinya kosong, salah, atau belum dipasang di `.env` (contohnya di `.env.example`). Statusnya terlihat di halaman Koneksi.
+
+| Alamat | Isi di `.env` | Cara dicek |
+| --- | --- | --- |
+| `/webhook/bagibagi` | `BAGIBAGI_WEBHOOK_SECRET` | header `x-bagibagi-signature`, HMAC-SHA256 dari isi kiriman |
+| `/webhook/tako` | `TAKO_WEBHOOK_SECRET` | header `x-tako-signature`, HMAC-SHA256 dari isi kiriman |
+| `/webhook/lynk` | `LYNK_MERCHANT_KEY` | header `x-lynk-signature`, SHA-256 dari grandTotal, refId, message_id, dan kunci |
+| `/webhook/vouch`, `/webhook/website` | `WEBSITE_API_KEY` | header `x-api-key` |
