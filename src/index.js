@@ -62,7 +62,7 @@ async function update() {
     const latest = await git('rev-parse', '@{u}');
     if (before === latest || latest === badCommit) return { updated: false, version: before.slice(0, 7) };
     // npm install di hosting sering mengubah dua file ini dan menggagalkan update.
-    await git('checkout', '--', 'package.json', 'package-lock.json');
+    await git('checkout', 'HEAD', '--', 'package.json', 'package-lock.json');
     await git('merge', '--ff-only', '--quiet', latest);
     const after = await git('rev-parse', 'HEAD');
     if (after === before) return { updated: false, version: before.slice(0, 7) };
