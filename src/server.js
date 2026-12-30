@@ -126,7 +126,8 @@ function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, 
     }
   });
 
-  const port = Number(process.env.PORT) || 3000;
+  // Wispbyte memberi port lewat SERVER_PORT, dipakai kalau PORT kosong atau salah.
+  const port = Number(process.env.PORT) || Number(process.env.SERVER_PORT) || 3000;
   app.listen(port, () => {
     console.log(`[HTTP] Server aktif di port ${port} (webhooks: /webhook/bagibagi, /webhook/lynk, /webhook/vouch, /webhook/website | api: /api/vouches)`);
   });
