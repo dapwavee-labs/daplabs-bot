@@ -10,6 +10,7 @@ const {
 } = require('./features/welcomeCard');
 const { getGreeting } = require('./features/greetings');
 const { handleCustomCommand } = require('./features/customCommands');
+const { record, startStats } = require('./features/stats');
 const { registerDashboardApi } = require('./dashboardApi');
 const {
   handleSetupPermissions,
@@ -199,7 +200,15 @@ client.once(Events.ClientReady, async (readyClient) => {
 });
 
 // Auto Welcome Card, Auto-Role & Live Counter saat member baru bergabung
+const nameOf = (member) => member.user.globalName || member.user.username;
+
+startStats();
+client.on(Events.MessageCreate, (message) => {
+  if (message.guild && !message.author.bot) record(message.guild.id, 'message');
+});
+
 client.on(Events.GuildMemberAdd, async (member) => {
+  record(member.guild.id, 'join', nameOf(member));
   try {
     applyAutoRole(member).catch(() => {});
     updateServerCounters(member.guild).catch(() => {});
@@ -210,6 +219,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
 });
 
 client.on(Events.GuildMemberRemove, async (member) => {
+  record(member.guild.id, 'leave', nameOf(member));
   updateServerCounters(member.guild).catch(() => {});
   if (getGreeting(member.guild.id, 'leave').enabled) {
     await sendGreeting(member, 'leave').catch((err) => console.error('[Leave] Gagal kirim pesan keluar:', err.message));
@@ -224,6 +234,7 @@ client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
       applyAutoRole(newMember).catch(() => {});
     }
     if (!oldMember.premiumSince && newMember.premiumSince) {
+      record(newMember.guild.id, 'boost', nameOf(newMember));
       await sendBoostAnnouncement(newMember);
       updateServerCounters(newMember.guild).catch(() => {});
     }
