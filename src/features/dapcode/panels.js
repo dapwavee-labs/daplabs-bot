@@ -43,9 +43,11 @@ function resolveAssetFile(filename, inBannerSubdir = true) {
 }
 
 /**
- * Susunan panel 2-embed dengan judul besar (# Judul) & subjudul (-# Subjudul) di description embed kedua.
- * Embed 1: Banner saja (attachment:// + alt text).
- * Embed 2: # Judul \n -# Subjudul \n\n <isi> + footer (tanpa kolom title bawaan Discord).
+ * Susunan panel 1-embed:
+ * 1. # Judul \n -# Subjudul \n\n <isi> di description
+ * 2. Banner di bagian bawah memakai setImage('attachment://banner.png')
+ * 3. Footer: DapCode • dapcode.pages.dev
+ * 4. Tombol di bawah embed
  */
 function buildHeaderBannerPanel({
   panelKey,
@@ -60,36 +62,29 @@ function buildHeaderBannerPanel({
 }) {
   const filePath = bannerFile ? resolveAssetFile(bannerFile, inBannerSubdir) : null;
   const files = [];
-  const embeds = [];
-
-  if (filePath) {
-    files.push(
-      new AttachmentBuilder(filePath, {
-        name: bannerFile,
-        description: altText,
-      })
-    );
-    embeds.push(
-      new EmbedBuilder()
-        .setColor(DAPWAVE_COLOR)
-        .setImage(`attachment://${bannerFile}`)
-    );
-  } else if (bannerFile) {
-    console.warn(`[Panels] Banner "${bannerFile}" tidak ditemukan untuk "${panelKey}".`);
-  }
-
   const fullDescription = [`# ${heading}`, `-# ${subheading}`, '', body].join('\n');
 
-  const bodyEmbed = new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setColor(DAPWAVE_COLOR)
     .setDescription(fullDescription)
     .setFooter({ text: FOOTER_TEXT });
 
-  if (fields.length > 0) bodyEmbed.addFields(fields);
-  embeds.push(bodyEmbed);
+  if (fields.length > 0) embed.addFields(fields);
+
+  if (filePath) {
+    files.push(
+      new AttachmentBuilder(filePath, {
+        name: 'banner.png',
+        description: altText,
+      })
+    );
+    embed.setImage('attachment://banner.png');
+  } else if (bannerFile) {
+    console.warn(`[Panels] Banner "${bannerFile}" tidak ditemukan untuk "${panelKey}".`);
+  }
 
   return {
-    embeds,
+    embeds: [embed],
     components,
     files,
     hasBanner: Boolean(filePath),
@@ -440,7 +435,7 @@ async function upsertPanelToChannel(guild, guildId, panelKey, targetChannel, sav
 }
 
 function resolveTargetKeys(target) {
-  if (target === 'contoh_judul') return ['rules', 'faq', 'open-ticket'];
+  if (target === 'contoh_judul') return ['rules', 'open-ticket', 'bug-reports'];
   if (target === 'semua') return Object.keys(PANEL_BUILDERS);
   return PANEL_BUILDERS[target] ? [target] : [];
 }
