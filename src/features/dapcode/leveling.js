@@ -478,9 +478,42 @@ async function handleTestLevelCards(interaction) {
 // ==========================================
 // 4. LISTENER XP & NOTIF NAIK LEVEL
 // ==========================================
+const LEVEL_DEFAULTS = { enabled: true, channelId: null, multiplier: 1, card: true, message: '', roles: [] };
+
+function getLevelConfig(guildId) {
+  return { ...LEVEL_DEFAULTS, ...getGuildSettings(guildId).level };
+}
+
+async function sendLevelUp(channel, user, level, gotNewBadge, cfg) {
+  const badge = getBadgeForLevel(level).name;
+  const fallback = gotNewBadge
+    ? '{user} naik ke Level {level} dan dapat lencana {badge}!'
+    : '{user} naik ke Level {level}. Mantap, lanjut terus!';
+  const values = { user: `<@${user.id}>`, username: user.globalName || user.username, level: String(level), badge };
+  const content = (cfg.message || fallback).replace(/\{(\w+)\}/g, (all, k) => values[k] ?? all).slice(0, 2000);
+
+  const files = [];
+  if (cfg.card) {
+    try {
+      const buf = await generateLevelUpCardBuffer({
+        displayName: user.globalName || user.username,
+        avatarUrl: user.displayAvatarURL({ extension: 'png', size: 256 }),
+        level,
+      });
+      files.push(new AttachmentBuilder(buf, { name: 'naik-level.png' }));
+    } catch (err) {
+      console.error('[Leveling] Gagal render kartu naik level:', err.message);
+    }
+  }
+  // Tanpa embed, hanya sebut member
+  await channel.send({ content, files, allowedMentions: { users: [user.id] } });
+}
+
 function registerLevelingListener(client) {
   client.on(Events.MessageCreate, async (message) => {
     if (!message.guild || message.author.bot) return;
+    const cfg = getLevelConfig(message.guild.id);
+    if (!cfg.enabled) return;
 
     const key = `${message.guild.id}:${message.author.id}`;
     const now = Date.now();
@@ -488,39 +521,23 @@ function registerLevelingListener(client) {
     xpCooldowns.set(key, now + 45000);
 
     const beforeBadge = getBadgeForLevel(Math.max(1, getUserRank(message.guild.id, message.author.id).level || 1));
-    const gain = 12 + Math.floor(Math.random() * 9);
+    const gain = Math.round((12 + Math.floor(Math.random() * 9)) * cfg.multiplier);
     const res = addUserXp(message.guild.id, message.author.id, gain);
+    if (!res.leveledUp) return;
 
-    if (res.leveledUp) {
-      const newLevel = Math.max(1, res.level);
-      const afterBadge = getBadgeForLevel(newLevel);
-      const gotNewBadge = afterBadge.name !== beforeBadge.name;
-
-      const text = gotNewBadge
-        ? `<@${message.author.id}> naik ke Level ${newLevel} dan dapat lencana ${afterBadge.name}!`
-        : `<@${message.author.id}> naik ke Level ${newLevel}. Mantap, lanjut terus!`;
-
-      const files = [];
-      try {
-        const buf = await generateLevelUpCardBuffer({
-          displayName: message.author.globalName || message.author.username,
-          avatarUrl: message.author.displayAvatarURL({ extension: 'png', size: 256 }),
-          level: newLevel,
-        });
-        files.push(new AttachmentBuilder(buf, { name: 'naik-level.png' }));
-      } catch (err) {
-        console.error('[Leveling] Gagal render kartu naik level:', err.message);
-      }
-
-      // Tanpa embed, hanya sebut member
-      await message.channel
-        .send({
-          content: text,
-          files,
-          allowedMentions: { users: [message.author.id] },
-        })
-        .catch(() => {});
+    const level = Math.max(1, res.level);
+    const earned = cfg.roles.filter((r) => r.level <= level).map((r) => r.roleId);
+    const missing = earned.filter((id) => message.member && !message.member.roles.cache.has(id));
+    for (const id of missing) {
+      await message.member.roles
+        .add(id, `Hadiah Level ${level}`)
+        .catch((err) => console.error('[Leveling] Gagal pasang role hadiah:', err.message));
     }
+
+    const channel =
+      (cfg.channelId && (await message.guild.channels.fetch(cfg.channelId).catch(() => null))) || message.channel;
+    const gotNewBadge = getBadgeForLevel(level).name !== beforeBadge.name;
+    await sendLevelUp(channel, message.author, level, gotNewBadge, cfg).catch(() => {});
   });
 }
 
@@ -532,4 +549,6 @@ module.exports = {
   handleTopButtons,
   handleTestLevelCards,
   registerLevelingListener,
+  getLevelConfig,
+  sendLevelUp,
 };

@@ -4,7 +4,7 @@ module.exports = async (req, res) => {
   if (!base) return res.status(500).json({ error: 'BOT_URL belum diisi di Vercel.' });
 
   const path = String(req.query.path || '');
-  if (!/^(status|guilds\/\d+(\/(join|leave)(\/test)?)?)$/.test(path)) {
+  if (!/^(status|guilds\/\d+(\/[a-z]+(\/test)?)?)$/.test(path)) {
     return res.status(400).json({ error: 'Alamat tidak dikenal.' });
   }
   const hasBody = req.method === 'PUT';

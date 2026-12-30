@@ -23,21 +23,40 @@ const DEFAULTS = {
     card: true,
     cardTitle: 'SELAMAT DATANG',
   },
+  boost: {
+    content: 'Terima kasih {user}! 🌟',
+    card: false,
+    cardTitle: '',
+    embed: {
+      enabled: true,
+      color: '#f47fff',
+      title: '🌟 New Server Boost',
+      description: '{user} baru saja boost server, terima kasih banyak! 🌟\n\n**Boosts**\nServer sekarang memiliki **{boostCount} boosts** · **Level {boostTier}** 💖',
+      timestamp: true,
+    },
+  },
   leave: { content: '**{username}** baru saja keluar dari {server}.', card: false, cardTitle: '' },
 };
+
+const CHANNEL_KEYS = { join: 'welcomeChannelId', leave: 'leaveChannelId', boost: 'boostChannelId' };
 
 // Sebelum dashboard pernah menyimpan, perilaku lama dipertahankan.
 function getGreeting(guildId, type) {
   const settings = getGuildSettings(guildId);
   const legacy = getGuildConfig(guildId).welcome;
   const saved = settings.greetings?.[type] || {};
-  const isJoin = type === 'join';
+  const channelId = settings[CHANNEL_KEYS[type]] || (type === 'join' && legacy.channelId) || null;
+  const enabled = {
+    join: saved.enabled ?? legacy.enabled,
+    leave: saved.enabled ?? false,
+    boost: Boolean(channelId) && settings.boostEnabled !== false, // dipakai juga oleh /setup-boost
+  }[type];
   return {
     ...DEFAULTS[type],
-    enabled: isJoin ? legacy.enabled : false,
     ...saved,
-    channelId: (isJoin ? settings.welcomeChannelId || legacy.channelId : settings.leaveChannelId) || null,
-    embed: { ...EMPTY_EMBED, ...saved.embed },
+    enabled,
+    channelId,
+    embed: { ...EMPTY_EMBED, ...DEFAULTS[type].embed, ...saved.embed },
   };
 }
 
@@ -45,7 +64,8 @@ function saveGreeting(guildId, type, { channelId, ...data }) {
   const greetings = getGuildSettings(guildId).greetings || {};
   updateGuildSettings(guildId, {
     greetings: { ...greetings, [type]: { ...greetings[type], ...data } },
-    ...(channelId !== undefined && { [type === 'join' ? 'welcomeChannelId' : 'leaveChannelId']: channelId }),
+    ...(channelId !== undefined && { [CHANNEL_KEYS[type]]: channelId }),
+    ...(type === 'boost' && data.enabled !== undefined && { boostEnabled: data.enabled }),
   });
 }
 
@@ -57,6 +77,8 @@ function fill(text, member) {
     username: member.user.globalName || member.user.username,
     server: member.guild.name,
     memberCount: String(member.guild.memberCount),
+    boostCount: String(member.guild.premiumSubscriptionCount || 0),
+    boostTier: String(member.guild.premiumTier || 0),
     rules: ref(s.rulesChannelId, '#rules'),
     roles: ref(s.getRolesChannelId, '#get-roles'),
     releases: ref(s.newReleasesChannelId, '#new-releases'),
