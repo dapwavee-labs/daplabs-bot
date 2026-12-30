@@ -43,31 +43,31 @@ function resolveAssetFile(filename, inBannerSubdir = true) {
 }
 
 /**
- * Susunan panel 1-embed:
- * 1. # Judul \n -# Subjudul \n\n <isi> di description
- * 2. Banner di bagian bawah memakai setImage('attachment://banner.png')
- * 3. Footer: DapCode • dapcode.pages.dev
- * 4. Tombol di bawah embed
+ * Fungsi seragam buatPanel untuk semua panel folder 02 sampai 17:
+ * .setDescription(`## ${judul.trim()}\n-# ${subjudul.trim()}\n${isi.trim()}`)
+ * Tanpa setTitle, tanpa setAuthor, tanpa baris kosong antara judul, subjudul, dan isi.
  */
-function buildHeaderBannerPanel({
+function buatPanel({
   panelKey,
   bannerFile,
   altText,
-  heading,
-  subheading,
-  body,
+  judul,
+  subjudul,
+  isi,
   fields = [],
   components = [],
   inBannerSubdir = true,
 }) {
   const filePath = bannerFile ? resolveAssetFile(bannerFile, inBannerSubdir) : null;
   const files = [];
-  const fullDescription = [`-# ${subheading}`, '', body].join('\n');
+  const description = `## ${judul.trim()}\n-# ${subjudul.trim()}\n${isi.trim()}`;
+
+  // Cetak description ke log memakai JSON.stringify untuk memastikan hanya satu \n antara judul, subjudul, dan isi
+  console.log(`[buatPanel] ${panelKey}:`, JSON.stringify(description));
 
   const embed = new EmbedBuilder()
     .setColor(DAPWAVE_COLOR)
-    .setTitle(heading)
-    .setDescription(fullDescription)
+    .setDescription(description)
     .setFooter({ text: FOOTER_TEXT });
 
   if (fields.length > 0) embed.addFields(fields);
@@ -81,7 +81,7 @@ function buildHeaderBannerPanel({
     );
     embed.setImage('attachment://banner.png');
   } else if (bannerFile) {
-    console.warn(`[Panels] Banner "${bannerFile}" tidak ditemukan untuk "${panelKey}".`);
+    console.warn(`[buatPanel] Banner "${bannerFile}" tidak ditemukan untuk "${panelKey}".`);
   }
 
   return {
@@ -92,24 +92,23 @@ function buildHeaderBannerPanel({
   };
 }
 
-// === 02–17: SEMUA PANEL DENGAN # JUDUL & -# SUBJUDUL ===
+// === 02–17: SEMUA PANEL WAJIB LEWAT buatPanel ===
 
 function buildRulesPanel(settings) {
   const dontChatRef = chMention(settings.honeypotChannelId, 'dont-chat');
-  return buildHeaderBannerPanel({
-    panelKey: 'rules',
+  return buatPanel({
+    panelKey: '02-rules',
     bannerFile: 'rules.png',
     altText: 'Banner Peraturan DapCode',
-    heading: 'Aturan main di DapCode',
-    subheading: 'Berlaku untuk semua member, termasuk admin',
-    body: [
+    judul: 'Aturan Main',
+    subjudul: 'Berlaku untuk semua member',
+    isi: [
       '1. Saling sopan. Tanpa SARA, hinaan, dan konten dewasa.',
       '2. Jangan spam atau promosi tanpa izin admin.',
       '3. ZIP yang dibeli boleh dipakai untuk usaha sendiri atau proyek klien, tapi tidak boleh dijual ulang atau dibagikan sebagai source code.',
       '4. Jangan kirim password, kode OTP, token, atau data kartu ke siapa pun, termasuk admin.',
       '5. Beli hanya lewat dapcode.pages.dev atau lynk.id/dapwave.',
       `6. Jangan menulis apa pun di ${dontChatRef}. Akunmu akan otomatis di-ban.`,
-      '',
       'Melanggar bisa kena peringatan, timeout, atau ban.',
     ].join('\n'),
   });
@@ -119,13 +118,13 @@ function buildAnnouncementsPanel() {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setEmoji('🛍️').setLabel('Buka toko').setStyle(ButtonStyle.Link).setURL('https://dapcode.pages.dev')
   );
-  return buildHeaderBannerPanel({
-    panelKey: 'announcements',
+  return buatPanel({
+    panelKey: '03-announcements',
     bannerFile: 'announcements.png',
     altText: 'Banner Pengumuman DapCode',
-    heading: 'DapCode sudah buka',
-    subheading: 'Info resmi hanya dikirim di channel ini',
-    body: 'DapCode menjual source code website siap pakai, lengkap dengan panduannya. Info penting, promo, dan perubahan aturan akan diumumkan di sini.',
+    judul: 'Info Resmi',
+    subjudul: 'Pengumuman dan pembaruan DapCode',
+    isi: 'DapCode menjual source code website siap pakai, lengkap dengan panduannya. Info penting, promo, dan perubahan aturan akan diumumkan di sini.',
     components: [row],
   });
 }
@@ -143,20 +142,20 @@ function buildGetRolesPanel(settings) {
     new ButtonBuilder().setCustomId(`selfrole:${r.notifPromo || 'unset_pr'}`).setEmoji('🏷️').setLabel('Kabari Promo').setStyle(ButtonStyle.Secondary).setDisabled(!r.notifPromo)
   );
 
-  return buildHeaderBannerPanel({
-    panelKey: 'get-roles',
+  return buatPanel({
+    panelKey: '04-get-roles',
     bannerFile: 'get-roles.png',
     altText: 'Banner Pilih Peran DapCode',
-    heading: 'Pilih peranmu',
-    subheading: 'Biar kamu dapat info yang cocok',
-    body: 'Pilih yang paling cocok, boleh lebih dari satu. Klik lagi untuk melepas.',
+    judul: 'Pilih Peranmu',
+    subjudul: 'Biar dapat info cocok',
+    isi: 'Pilih yang paling cocok, boleh lebih dari satu. Klik lagi untuk melepas.',
     components: [row1, row2],
   });
 }
 
 function buildLeaderboardPanel(settings, guildId) {
   const { entries, totalDonors, grandTotal } = getDonationLeaderboard(guildId, 10);
-  const body =
+  const isi =
     entries.length === 0
       ? 'Belum ada donatur. Kamu bisa jadi yang pertama.'
       : entries
@@ -180,13 +179,13 @@ function buildLeaderboardPanel(settings, guildId) {
     );
   }
 
-  return buildHeaderBannerPanel({
-    panelKey: 'leaderboard',
+  return buatPanel({
+    panelKey: '05-leaderboard',
     bannerFile: 'donation.png',
     altText: 'Banner Donatur Teratas DapCode',
-    heading: 'Donatur teratas',
-    subheading: 'Diperbarui otomatis setiap ada donasi masuk',
-    body,
+    judul: 'Donatur Teratas',
+    subjudul: 'Diperbarui otomatis setiap donasi',
+    isi,
     fields,
     components,
   });
@@ -198,13 +197,13 @@ function buildProductShowcasePanel() {
     new ButtonBuilder().setEmoji('🛒').setLabel('Beli di Lynk').setStyle(ButtonStyle.Link).setURL('https://lynk.id/dapwave/471jgg8pdn3r')
   );
 
-  return buildHeaderBannerPanel({
-    panelKey: 'product-showcase',
+  return buatPanel({
+    panelKey: '06-product-showcase',
     bannerFile: 'restoflow.png',
     altText: 'Banner RestoFlow DapCode',
-    heading: 'RestoFlow',
-    subheading: 'Website restoran, Rp100.000',
-    body: 'Source code website restoran, siap diganti nama, menu, dan fotonya.',
+    judul: 'RestoFlow',
+    subjudul: 'Website restoran, Rp100.000',
+    isi: 'Source code website restoran, siap diganti nama, menu, dan fotonya.',
     fields: [
       { name: 'Bentuk', value: 'File ZIP dan panduan', inline: true },
       { name: 'Cocok untuk', value: 'Restoran, kafe, freelancer', inline: true },
@@ -216,24 +215,24 @@ function buildProductShowcasePanel() {
 
 function buildNewReleasesPanel(settings) {
   const getRolesRef = chMention(settings.getRolesChannelId, 'get-roles');
-  return buildHeaderBannerPanel({
-    panelKey: 'new-releases',
+  return buatPanel({
+    panelKey: '07-new-releases',
     bannerFile: 'new-releases.png',
     altText: 'Banner Rilisan Terbaru DapCode',
-    heading: 'Rilisan terbaru',
-    subheading: 'Dikabarkan otomatis dari toko DapCode',
-    body: `Setiap produk baru di DapCode otomatis dikabarkan di channel ini. Mau diberi tahu? Ambil role Kabari Produk Baru di ${getRolesRef}.`,
+    judul: 'Rilisan Terbaru',
+    subjudul: 'Otomatis dari toko DapCode',
+    isi: `Setiap produk baru di DapCode otomatis dikabarkan di channel ini. Mau diberi tahu? Ambil role Kabari Produk Baru di ${getRolesRef}.`,
   });
 }
 
 function buildPublicChangelogPanel() {
-  return buildHeaderBannerPanel({
-    panelKey: 'public-changelog',
+  return buatPanel({
+    panelKey: '08-public-changelog',
     bannerFile: 'public-changelog.png',
     altText: 'Banner Catatan Pembaruan DapCode',
-    heading: 'Catatan pembaruan',
-    subheading: 'Yang ditambah, diperbaiki, dan diubah',
-    body: 'Perbaikan dan tambahan di produk serta toko DapCode dicatat di sini.',
+    judul: 'Catatan Pembaruan',
+    subjudul: 'Ditambah, diperbaiki, dan diubah',
+    isi: 'Perbaikan dan tambahan di produk serta toko DapCode dicatat di sini.',
   });
 }
 
@@ -241,48 +240,48 @@ function buildReviewsPanel() {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setEmoji('🛍️').setLabel('Buka toko').setStyle(ButtonStyle.Link).setURL('https://dapcode.pages.dev')
   );
-  return buildHeaderBannerPanel({
-    panelKey: 'reviews',
+  return buatPanel({
+    panelKey: '09-reviews',
     bannerFile: 'reviews.png',
     altText: 'Banner Ulasan Pembeli DapCode',
-    heading: 'Ulasan pembeli',
-    subheading: 'Ditulis oleh orang yang sudah beli',
-    body: 'Ulasan dari pembeli DapCode tampil di sini. Sudah beli? Tulis ulasanmu di toko. Kritik juga boleh, itu yang bikin produk kami makin bagus.',
+    judul: 'Ulasan Pembeli',
+    subjudul: 'Ditulis oleh pembeli resmi',
+    isi: 'Ulasan dari pembeli DapCode tampil di sini. Sudah beli? Tulis ulasanmu di toko. Kritik juga boleh, itu yang bikin produk kami makin bagus.',
     components: [row],
   });
 }
 
 function buildGeneralPanel() {
-  return buildHeaderBannerPanel({
-    panelKey: 'general',
+  return buatPanel({
+    panelKey: '10-general',
     bannerFile: 'general.png',
     altText: 'Banner General DapCode',
-    heading: 'Ceritain tentang kamu',
-    subheading: 'Tempat ngobrol santai semua member',
-    body: 'Tulis namamu, lagi bikin website apa, dan bagian yang paling bikin pusing.',
+    judul: 'Obrolan Santai',
+    subjudul: 'Kenalan dengan semua member',
+    isi: 'Tulis namamu, lagi bikin website apa, dan bagian yang paling bikin pusing.',
   });
 }
 
 function buildShowcasePanel() {
-  return buildHeaderBannerPanel({
-    panelKey: 'showcase',
+  return buatPanel({
+    panelKey: '11-showcase',
     bannerFile: 'showcase.png',
     altText: 'Banner Showcase DapCode',
-    heading: 'Tunjukkan karyamu',
-    subheading: 'Website yang belum selesai juga boleh',
-    body: 'Kirim gambar, link, dan cerita singkat tentang websitemu. Hargai karya orang lain dan beri masukan yang membantu.',
+    judul: 'Tunjukkan Karyamu',
+    subjudul: 'Belum selesai juga boleh',
+    isi: 'Kirim gambar, link, dan cerita singkat tentang websitemu. Hargai karya orang lain dan beri masukan yang membantu.',
   });
 }
 
 function buildDevTalkPanel(settings) {
   const bugRef = chMention(settings.bugPanelChannelId, 'bug-reports');
-  return buildHeaderBannerPanel({
-    panelKey: 'dev-talk',
+  return buatPanel({
+    panelKey: '12-dev-talk',
     bannerFile: 'dev-talk.png',
     altText: 'Banner Dev Talk DapCode',
-    heading: 'Tanya dan bantu sesama',
-    subheading: 'Untuk error, tips, dan obrolan koding',
-    body: `Mau tanya error? Tulis apa yang kamu coba, pesan errornya, dan potongan kodenya. Hapus token dan password sebelum mengirim. Masalah produk DapCode dilaporkan di ${bugRef}.`,
+    judul: 'Obrolan Koding',
+    subjudul: 'Error, tips, dan diskusi',
+    isi: `Mau tanya error? Tulis apa yang kamu coba, pesan errornya, dan potongan kodenya. Hapus token dan password sebelum mengirim. Masalah produk DapCode dilaporkan di ${bugRef}.`,
   });
 }
 
@@ -290,44 +289,33 @@ function buildSuggestionsPanel() {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('idea_panel_open').setEmoji('💡').setLabel('Tulis ide').setStyle(ButtonStyle.Success)
   );
-  return buildHeaderBannerPanel({
-    panelKey: 'suggestions',
+  return buatPanel({
+    panelKey: '13-suggestions',
     bannerFile: 'suggestions.png',
     altText: 'Banner Titip Ide DapCode',
-    heading: 'Mau website apa berikutnya?',
-    subheading: 'Ide yang paling banyak dipilih kami lihat duluan',
-    body: 'Tekan tombol di bawah, tulis idemu, lalu yang lain bisa ikut memilih.',
+    judul: 'Titip Ide',
+    subjudul: 'Ide terbanyak dilihat duluan',
+    isi: 'Tekan tombol di bawah, tulis idemu, lalu yang lain bisa ikut memilih.',
     components: [row],
   });
 }
 
 function buildFaqPanel(settings) {
   const openTicketRef = chMention(settings.openTicketChannelId || settings.supportPanelChannelId, 'open-ticket');
-  return buildHeaderBannerPanel({
-    panelKey: 'faq',
+  return buatPanel({
+    panelKey: '14-faq',
     bannerFile: 'faq.png',
     altText: 'Banner Tanya Jawab DapCode',
-    heading: 'Tanya jawab',
-    subheading: 'Baca ini dulu sebelum membeli',
-    body: [
-      '### Apa yang saya dapat?',
-      'File ZIP berisi source code dan panduan pemasangan.',
-      '',
-      '### Bayarnya lewat mana?',
-      'Lewat Lynk.id, dari tombol beli di dapcode.pages.dev.',
-      '',
-      '### Boleh dipakai untuk klien?',
-      'Boleh. Yang tidak boleh adalah menjual ulang atau membagikan source code-nya.',
-      '',
-      '### Bisa refund?',
-      'Tidak, karena produknya digital. Cek demo dan detailnya dulu sebelum membeli.',
-      '',
-      '### Dibuat pakai AI?',
-      'Ada bagian yang dibantu AI.',
-      '',
-      '### Ada masalah setelah beli?',
-      `Buat tiket di ${openTicketRef}.`,
-    ].join('\n'),
+    judul: 'Tanya Jawab',
+    subjudul: 'Baca dulu sebelum membeli',
+    isi: [
+      '**Apa yang saya dapat?**\nFile ZIP berisi source code dan panduan pemasangan.',
+      '**Bayarnya lewat mana?**\nLewat Lynk.id, dari tombol beli di dapcode.pages.dev.',
+      '**Boleh dipakai untuk klien?**\nBoleh. Yang tidak boleh adalah menjual ulang atau membagikan source code-nya.',
+      '**Bisa refund?**\nTidak, karena produknya digital. Cek demo dan detailnya dulu sebelum membeli.',
+      '**Dibuat pakai AI?**\nAda bagian yang dibantu AI.',
+      `**Ada masalah setelah beli?**\nBuat tiket di ${openTicketRef}.`,
+    ].join('\n\n'),
   });
 }
 
@@ -339,13 +327,13 @@ function buildOpenTicketPanel(settings) {
     new ButtonBuilder().setCustomId('sup_panel_guide').setEmoji('📖').setLabel('Panduan').setStyle(ButtonStyle.Secondary)
   );
 
-  return buildHeaderBannerPanel({
-    panelKey: 'open-ticket',
+  return buatPanel({
+    panelKey: '15-open-ticket',
     bannerFile: 'open-ticket.png',
     altText: 'Banner Pusat Bantuan DapCode',
-    heading: 'Pusat bantuan DapCode',
-    subheading: 'Tiketmu hanya dilihat kamu dan tim',
-    body: `Buat tiket privat untuk pertanyaan pembelian, pemasangan, atau produk DapCode. Siapkan nama produk dan jelaskan masalahnya. Cek ${faqRef} dulu, siapa tahu jawabannya sudah ada.`,
+    judul: 'Pusat Bantuan',
+    subjudul: 'Hanya kamu dan tim',
+    isi: `Buat tiket privat untuk pertanyaan pembelian, pemasangan, atau produk DapCode. Siapkan nama produk dan jelaskan masalahnya. Cek ${faqRef} dulu, siapa tahu jawabannya sudah ada.`,
     components: [row],
   });
 }
@@ -356,29 +344,25 @@ function buildBugReportsPanel() {
     new ButtonBuilder().setCustomId('bug_panel_mine').setEmoji('📋').setLabel('Laporan saya').setStyle(ButtonStyle.Secondary)
   );
 
-  return buildHeaderBannerPanel({
-    panelKey: 'bug-reports',
+  return buatPanel({
+    panelKey: '16-bug-reports',
     bannerFile: 'bug-reports.png',
     altText: 'Banner Laporkan Masalah DapCode',
-    heading: 'Laporkan masalah',
-    subheading: 'Makin lengkap laporannya, makin cepat dicek',
-    body: [
-      'Tulis nama produk, langkah sampai errornya muncul, dan browser atau perangkat yang dipakai. Tambahkan screenshot kalau ada.',
-      '',
-      'Status laporan: Baru · Dicek · Selesai · Ditutup',
-    ].join('\n'),
+    judul: 'Laporkan Masalah',
+    subjudul: 'Makin lengkap, makin cepat',
+    isi: 'Tulis nama produk, langkah sampai errornya muncul, dan browser atau perangkat yang dipakai. Tambahkan screenshot kalau ada.\nStatus laporan: Baru · Dicek · Selesai · Ditutup',
     components: [row],
   });
 }
 
 function buildDontChatPanel() {
-  return buildHeaderBannerPanel({
-    panelKey: 'dont-chat',
+  return buatPanel({
+    panelKey: '17-dont-chat',
     bannerFile: 'dont-chat.png',
     altText: 'Banner Jangan Kirim Pesan',
-    heading: 'Jangan kirim pesan apa pun',
-    subheading: 'Channel jebakan untuk bot spam',
-    body: 'Akun yang menulis di sini dianggap bot spam atau akun yang dibajak, lalu otomatis di-ban dari server dan seluruh pesannya dihapus.',
+    judul: 'Jangan Chat',
+    subjudul: 'Channel jebakan bot spam',
+    isi: 'Akun yang menulis di sini dianggap bot spam atau akun yang dibajak, lalu otomatis di-ban dari server dan seluruh pesannya dihapus.',
   });
 }
 
@@ -436,69 +420,9 @@ async function upsertPanelToChannel(guild, guildId, panelKey, targetChannel, sav
 }
 
 function resolveTargetKeys(target) {
-  if (target === 'contoh_judul') return ['rules', 'open-ticket', 'bug-reports'];
+  if (target === 'contoh_judul') return ['rules', 'faq', 'open-ticket'];
   if (target === 'semua') return Object.keys(PANEL_BUILDERS);
   return PANEL_BUILDERS[target] ? [target] : [];
-}
-
-async function sendDensityTestVariants(interaction) {
-  await interaction.deferReply({ ephemeral: true });
-  const settings = getGuildSettings(interaction.guildId);
-  const botSetupId = settings.botSetupChannelId || interaction.channelId;
-  const ch = await interaction.guild.channels.fetch(botSetupId).catch(() => interaction.channel);
-  const dontChatRef = chMention(settings.honeypotChannelId, 'dont-chat');
-
-  const isi = [
-    '1. Saling sopan. Tanpa SARA, hinaan, dan konten dewasa.',
-    '2. Jangan spam atau promosi tanpa izin admin.',
-    '3. ZIP yang dibeli boleh dipakai untuk usaha sendiri atau proyek klien, tapi tidak boleh dijual ulang atau dibagikan sebagai source code.',
-    '4. Jangan kirim password, kode OTP, token, atau data kartu ke siapa pun, termasuk admin.',
-    '5. Beli hanya lewat dapcode.pages.dev atau lynk.id/dapwave.',
-    `6. Jangan menulis apa pun di ${dontChatRef}. Akunmu akan otomatis di-ban.`,
-    'Melanggar bisa kena peringatan, timeout, atau ban.',
-  ].join('\n');
-
-  const variants = [
-    { label: 'Versi A', description: `# Aturan Main\n-# Berlaku untuk semua member\n${isi}` },
-    { label: 'Versi B', description: `## Aturan Main\n-# Berlaku untuk semua member\n${isi}` },
-    { label: 'Versi C', description: `**Aturan Main**\n-# Berlaku untuk semua member\n${isi}` },
-  ];
-
-  const bannerPath = resolveAssetFile('rules.png', true);
-  const sentIds = [];
-
-  for (const v of variants) {
-    // Log JSON.stringify sebelum mengirim untuk memastikan hanya satu \n di antara judul, subjudul, dan isi
-    console.log(`[DensityTest] ${v.label}:`, JSON.stringify(v.description));
-
-    const embed = new EmbedBuilder()
-      .setColor(DAPWAVE_COLOR)
-      .setDescription(v.description)
-      .setFooter({ text: FOOTER_TEXT });
-
-    const files = [];
-    if (bannerPath) {
-      files.push(new AttachmentBuilder(bannerPath, { name: 'banner.png', description: 'Banner Peraturan DapCode' }));
-      embed.setImage('attachment://banner.png');
-    }
-
-    const msg = await ch.send({
-      content: v.label,
-      embeds: [embed],
-      files,
-    });
-    sentIds.push(msg.id);
-  }
-
-  updateGuildSettings(interaction.guildId, {
-    densityTestChannelId: ch.id,
-    densityTestMessageIds: sentIds,
-  });
-
-  await safeReply(interaction, {
-    content: `Ketiga contoh (**Versi A**, **Versi B**, **Versi C**) berhasil dikirim ke <#${ch.id}> dan isi description sudah dicetak ke log Console! Pilih versi yang paling pas, nanti saya terapkan ke semua panel 02–17 & hapus ketiga contoh ini.`,
-    ephemeral: true,
-  });
 }
 
 async function handleSetupPanels(interaction) {
@@ -507,10 +431,6 @@ async function handleSetupPanels(interaction) {
   }
 
   const target = interaction.options.getString('target', true);
-  if (target === 'density_abc') {
-    return sendDensityTestVariants(interaction);
-  }
-
   const keys = resolveTargetKeys(target);
   const settings = getGuildSettings(interaction.guildId);
   const firstBuilt = PANEL_BUILDERS[keys[0]].build(settings, interaction.guildId);

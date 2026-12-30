@@ -106,8 +106,7 @@ const commandBuilders = [
         .setDescription('Pilih panel')
         .setRequired(true)
         .addChoices(
-          { name: 'Test 3 Versi Kepadatan 02-rules (A, B, C) ke bot-setup', value: 'density_abc' },
-          { name: 'Contoh 1 Embed (02-rules, 15-open-ticket, 16-bug-reports)', value: 'contoh_judul' },
+          { name: 'Contoh buatPanel (02-rules, 14-faq, 15-open-ticket)', value: 'contoh_judul' },
           { name: 'Semua 16 Panel', value: 'semua' },
           { name: '02-rules — Aturan main di DapCode', value: 'rules' },
           { name: '03-announcements — DapCode sudah buka', value: 'announcements' },
