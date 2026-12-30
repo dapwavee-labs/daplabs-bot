@@ -44,9 +44,9 @@ function buildProductCatalogPage(products, pageIndex, userId) {
       .setLabel('View Product')
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
-      .setLabel('Buy Now (BeliSC)')
+      .setLabel('Beli di Lynk')
       .setStyle(ButtonStyle.Link)
-      .setURL(product.marketplaceUrl || 'https://belisc.com')
+      .setURL(product.marketplaceUrl || 'https://lynk.id/dapwave')
   );
 
   const components = [actionRow];
@@ -95,21 +95,21 @@ function buildProductDetailEmbed(product, owned) {
       },
       { name: 'Fitur Utama', value: featuresText },
       { name: 'Teknologi', value: techText },
-      { name: 'Marketplace', value: product.marketplaceUrl || 'https://belisc.com', inline: true },
+      { name: 'Marketplace', value: product.marketplaceUrl || 'https://dapcode.pages.dev', inline: true },
       {
         name: 'Dokumentasi',
         value: product.docsUrl ? `[Buka Dokumentasi](${product.docsUrl})` : 'Tersedia untuk pembeli terverifikasi',
         inline: true,
       }
     )
-    .setFooter({ text: 'DapCode Assistant • Beli resmi melalui BeliSC lalu gunakan /verify' })
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
     .setTimestamp();
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setLabel('Buy Now')
+      .setLabel('Beli di Lynk')
       .setStyle(ButtonStyle.Link)
-      .setURL(product.marketplaceUrl || 'https://belisc.com'),
+      .setURL(product.marketplaceUrl || 'https://lynk.id/dapwave'),
     product.docsUrl
       ? new ButtonBuilder()
           .setLabel('Documentation')
@@ -186,7 +186,7 @@ async function handleMyProducts(interaction) {
       .setColor('#64748b')
       .setTitle('Produk Saya — Belum Ada Produk')
       .setDescription(
-        'Kamu belum memiliki produk DapCode yang terverifikasi.\n\nJika sudah membeli melalui **BeliSC**, jalankan `/verify` untuk mengajukan verifikasi pembelian.'
+        'Kamu belum memiliki produk DapCode yang terverifikasi.\n\nJika sudah membeli melalui **dapcode.pages.dev** atau **Lynk.id**, verifikasi pembelianmu terlebih dahulu.'
       )
       .setFooter({ text: 'DapCode Assistant' });
 
@@ -287,7 +287,7 @@ async function handleProductButtons(interaction) {
     const owned = product && hasOwnership(interaction.guildId, interaction.user.id, product.id);
     if (product?.docsRestricted && !owned) {
       await safeReply(interaction, {
-        content: `Dokumentasi **${product.name}** khusus untuk pembeli terverifikasi. Jalankan \`/verify\` setelah membeli di BeliSC.`,
+        content: `Dokumentasi **${product.name}** khusus untuk pembeli terverifikasi. Jalankan \`/verify\` setelah membeli di dapcode.pages.dev.`,
         ephemeral: true,
       });
       return true;

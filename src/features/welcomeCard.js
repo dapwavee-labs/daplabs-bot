@@ -127,10 +127,22 @@ async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount }
 }
 
 function buildWelcomeMessageText(member) {
-  return [
-    `Halo <@${member.id}>, makasih udah mampir ke DapCode! 🦦`,
+  const settings = getGuildSettings(member.guild.id);
+  const lines = [
+    `Halo <@${member.id}>, makasih udah mampir ke DapCode!`,
     'Di sini tempatnya source code website siap pakai, plus ngobrol bareng yang suka bikin web.',
-  ].join('\n');
+  ];
+
+  const steps = [];
+  if (settings.rulesChannelId) steps.push(`1. Baca <#${settings.rulesChannelId}>`);
+  if (settings.getRolesChannelId) steps.push(`2. Pilih peran kamu di <#${settings.getRolesChannelId}>`);
+  if (settings.newReleasesChannelId) steps.push(`3. Lihat produk terbaru di <#${settings.newReleasesChannelId}>`);
+  if (settings.generalChannelId) steps.push(`4. Kenalan di <#${settings.generalChannelId}>, lagi bikin website apa?`);
+
+  if (steps.length > 0) {
+    lines.push('', 'Mulai dari sini:', ...steps);
+  }
+  return lines.join('\n');
 }
 
 async function sendWelcomeForMember(member, overrideChannel = null) {
@@ -157,10 +169,11 @@ async function sendWelcomeForMember(member, overrideChannel = null) {
     console.error('[WelcomeCard] Gagal membuat gambar, mengirim pesan teks saja:', err.message);
   }
 
-  // Embed hijau serasi dengan warna Welcome Card DapCode (#1B5E43)
+  // Embed hijau #23896F dengan footer standar DapCode
   const embed = new EmbedBuilder()
-    .setColor('#1B5E43')
-    .setDescription(messageText);
+    .setColor('#23896F')
+    .setDescription(messageText)
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   if (files.length > 0) {
     embed.setImage('attachment://welcome-dapcode.png');

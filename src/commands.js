@@ -178,7 +178,7 @@ const commandBuilders = [
   // 14. /verify
   new SlashCommandBuilder()
     .setName('verify')
-    .setDescription('Ajukan verifikasi pembelian produk BeliSC untuk membuka akses'),
+    .setDescription('Ajukan verifikasi pembelian produk DapCode untuk membuka akses'),
 
   // 15. /myproducts
   new SlashCommandBuilder()
@@ -316,7 +316,7 @@ const commandBuilders = [
             .addIntegerOption((o) => o.setName('price').setDescription('Harga (IDR)').setMinValue(0).setRequired(true))
             .addStringOption((o) => o.setName('version').setDescription('Versi awal (contoh: 1.0.0)').setRequired(false))
             .addStringOption((o) => o.setName('description').setDescription('Deskripsi produk').setRequired(false))
-            .addStringOption((o) => o.setName('marketplace_url').setDescription('Link BeliSC').setRequired(false))
+            .addStringOption((o) => o.setName('marketplace_url').setDescription('Link Lynk.id / toko').setRequired(false))
             .addRoleOption((o) => o.setName('role').setDescription('Role Discord khusus produk').setRequired(false))
             .addChannelOption((o) => o.setName('category').setDescription('Kategori channel produk').addChannelTypes(ChannelType.GuildCategory).setRequired(false))
         )
@@ -329,7 +329,7 @@ const commandBuilders = [
             .addIntegerOption((o) => o.setName('price').setDescription('Harga baru (IDR)').setMinValue(0).setRequired(false))
             .addStringOption((o) => o.setName('version').setDescription('Versi baru (semver)').setRequired(false))
             .addStringOption((o) => o.setName('description').setDescription('Deskripsi baru').setRequired(false))
-            .addStringOption((o) => o.setName('marketplace_url').setDescription('Link BeliSC baru').setRequired(false))
+            .addStringOption((o) => o.setName('marketplace_url').setDescription('Link Lynk.id / toko baru').setRequired(false))
             .addStringOption((o) => o.setName('docs_url').setDescription('Link dokumentasi resmi').setRequired(false))
             .addRoleOption((o) => o.setName('role').setDescription('Role Discord produk').setRequired(false))
             .addChannelOption((o) => o.setName('category').setDescription('Kategori produk').addChannelTypes(ChannelType.GuildCategory).setRequired(false))
@@ -723,6 +723,10 @@ const commandBuilders = [
     .addChannelOption((o) => o.setName('general').setDescription('Channel ngobrol/kenalan').addChannelTypes(ChannelType.GuildText).setRequired(false))
     .addChannelOption((o) => o.setName('suggestions').setDescription('Channel teks untuk hasil /idea').addChannelTypes(ChannelType.GuildText).setRequired(false))
     .addChannelOption((o) => o.setName('open_ticket').setDescription('Channel panel tombol Buat tiket').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addChannelOption((o) => o.setName('faq').setDescription('Channel FAQ (Yang sering ditanya)').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addChannelOption((o) => o.setName('dont_chat').setDescription('Channel jebakan dont-chat (honeypot)').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addChannelOption((o) => o.setName('bot_setup').setDescription('Channel bot-setup untuk pratinjau contoh & donasi tes').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addChannelOption((o) => o.setName('bug_reports').setDescription('Channel laporan bug').addChannelTypes(ChannelType.GuildText).setRequired(false))
     .addChannelOption((o) => o.setName('staff_channel').setDescription('Channel privat staf/log').addChannelTypes(ChannelType.GuildText).setRequired(false))
     .addRoleOption((o) => o.setName('member_role').setDescription('Role Member otomatis setelah setuju peraturan').setRequired(false))
     .addRoleOption((o) => o.setName('buyer_role').setDescription('Role Pembeli untuk /beri-pembeli & /cabut-pembeli').setRequired(false)),
@@ -746,6 +750,23 @@ const commandBuilders = [
     .setDescription('[Admin] Cabut role Pembeli dari member')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
     .addUserOption((o) => o.setName('user').setDescription('Member yang dicabut role Pembelinya').setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('setup-panels')
+    .setDescription('[Admin] Pratinjau & kirim/perbarui panel channel (rules, faq, open-ticket)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption((o) =>
+      o
+        .setName('target')
+        .setDescription('Pilih panel yang ingin dipratinjau & dikirim')
+        .setRequired(true)
+        .addChoices(
+          { name: 'Semua Tahap 1 (rules, faq, open-ticket)', value: 'batch1' },
+          { name: 'rules — Peraturan DapCode', value: 'rules' },
+          { name: 'faq — Yang sering ditanya', value: 'faq' },
+          { name: 'open-ticket — Butuh bantuan?', value: 'open-ticket' }
+        )
+    ),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {

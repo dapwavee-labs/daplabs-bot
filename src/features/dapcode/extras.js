@@ -587,6 +587,10 @@ async function handleSettings(interaction) {
     ['general', 'generalChannelId'],
     ['suggestions', 'suggestionsChannelId'],
     ['open_ticket', 'openTicketChannelId'],
+    ['faq', 'faqChannelId'],
+    ['dont_chat', 'honeypotChannelId'],
+    ['bot_setup', 'botSetupChannelId'],
+    ['bug_reports', 'bugPanelChannelId'],
     ['staff_channel', 'staffChannelId'],
   ];
 
@@ -629,11 +633,15 @@ async function handleSettings(interaction) {
       { name: 'General', value: fmtCh(updated.generalChannelId), inline: true },
       { name: 'Suggestions', value: fmtCh(updated.suggestionsChannelId), inline: true },
       { name: 'Open Ticket', value: fmtCh(updated.openTicketChannelId), inline: true },
+      { name: 'FAQ', value: fmtCh(updated.faqChannelId), inline: true },
+      { name: 'Dont Chat', value: fmtCh(updated.honeypotChannelId), inline: true },
+      { name: 'Bot Setup', value: fmtCh(updated.botSetupChannelId), inline: true },
+      { name: 'Bug Reports', value: fmtCh(updated.bugPanelChannelId), inline: true },
       { name: 'Staff Channel', value: fmtCh(updated.staffChannelId), inline: true },
       { name: 'Role Member', value: fmtRole(updated.memberRoleId || updated.autoRoleId), inline: true },
       { name: 'Role Pembeli', value: fmtRole(updated.buyerRoleId || updated.customerRoleId), inline: true }
     )
-    .setFooter({ text: 'DapCode Assistant • Semua ID disimpan tanpa mengubah nama channel' });
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   await safeReply(interaction, { embeds: [embed], ephemeral: true });
 }

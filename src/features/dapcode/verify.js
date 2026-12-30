@@ -40,7 +40,7 @@ function buildAdminVerifyEmbed(verification, product, extraNote = null) {
       { name: 'Discord Username', value: `${verification.username} (<@${verification.userId}>)`, inline: true },
       { name: 'Discord User ID', value: `\`${verification.userId}\``, inline: true },
       { name: 'Product Name', value: product ? product.name : verification.productId, inline: true },
-      { name: 'Order ID (BeliSC)', value: `\`${verification.orderId}\``, inline: true },
+      { name: 'Order ID', value: `\`${verification.orderId}\``, inline: true },
       {
         name: 'Submission Date',
         value: `<t:${Math.floor(new Date(verification.submittedAt).getTime() / 1000)}:F>`,
@@ -48,7 +48,7 @@ function buildAdminVerifyEmbed(verification, product, extraNote = null) {
       },
       { name: 'Verification Status', value: `**${verification.status}**`, inline: true }
     )
-    .setFooter({ text: 'PENTING: Cek validitas transaksi langsung di dashboard BeliSC sebelum Approve.' })
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
     .setTimestamp();
 
   if (verification.processedBy) {
@@ -173,7 +173,7 @@ async function handleVerify(interaction) {
 
   const select = new StringSelectMenuBuilder()
     .setCustomId(`ver_select_prod:${interaction.user.id}`)
-    .setPlaceholder('Pilih produk yang kamu beli di BeliSC...')
+    .setPlaceholder('Pilih produk yang kamu beli...')
     .addOptions(
       products.slice(0, 25).map((p) => ({
         label: p.name,
@@ -184,9 +184,9 @@ async function handleVerify(interaction) {
 
   const embed = new EmbedBuilder()
     .setColor('#38bdf8')
-    .setTitle('Verifikasi Pembelian Produk BeliSC')
+    .setTitle('Verifikasi Pembelian Produk DapCode')
     .setDescription(
-      'Pilih produk yang sudah kamu beli pada menu di bawah.\n\n*Catatan: Nomor pesanan akan diperiksa terlebih dahulu oleh admin melalui dashboard BeliSC sebelum akses dibuka.*'
+      'Pilih produk yang sudah kamu beli pada menu di bawah.\n\nNomor pesanan akan diperiksa terlebih dahulu oleh admin sebelum akses dibuka.'
     );
 
   await safeReply(interaction, {
@@ -226,8 +226,8 @@ async function handleVerifySelect(interaction) {
 
   const orderInput = new TextInputBuilder()
     .setCustomId('belisc_order_id')
-    .setLabel('Nomor Pesanan / Order ID BeliSC')
-    .setPlaceholder('Contoh: BSC-202600123')
+    .setLabel('Nomor Pesanan / Order ID')
+    .setPlaceholder('Contoh: LYNK-202600123')
     .setStyle(TextInputStyle.Short)
     .setMinLength(3)
     .setMaxLength(64)
@@ -296,7 +296,7 @@ async function handleVerifyModalSubmit(interaction) {
         { name: 'Order ID', value: `\`${orderId}\``, inline: true },
         { name: 'Status', value: '**Pending**', inline: true }
       )
-      .setFooter({ text: 'Kamu akan menerima notifikasi setelah admin memeriksa transaksi di dashboard BeliSC.' });
+      .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
     await safeReply(interaction, { embeds: [userEmbed], ephemeral: true });
     return true;

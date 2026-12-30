@@ -29,19 +29,15 @@ const { ensureHelpAndStaffChannels } = require('./channels');
 
 const MAX_OPEN_TICKETS_PER_USER = 1;
 
-function buildSupportPanelEmbed() {
+function buildSupportPanelEmbed(settings = {}) {
+  const faqRef = settings.faqChannelId ? `<#${settings.faqChannelId}>` : '#faq';
   return new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle('DapCode Support Center')
+    .setColor('#23896F')
+    .setTitle('🎫 Butuh bantuan?')
     .setDescription(
-      [
-        'Butuh bantuan terkait produk, instalasi, atau pembelian **BeliSC**?',
-        'Klik tombol di bawah untuk membuat tiket privat bersama tim **DapCode**.',
-        '',
-        'General  ·  Verification  ·  Product Support  ·  Bug Report',
-      ].join('\n')
+      `Buat tiket privat untuk pertanyaan pembelian, pemasangan, atau produk DapCode. Siapkan nama produk dan jelaskan masalahnya. Cek ${faqRef} dulu, siapa tahu jawabannya sudah ada.`
     )
-    .setFooter({ text: 'DapCode Assistant • Jangan bagikan password, token, atau data sensitif' });
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 }
 
 function buildSupportPanelButtons() {
@@ -49,15 +45,15 @@ function buildSupportPanelButtons() {
     new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId('sup_panel_create')
-        .setLabel('🎫 Create Ticket')
+        .setLabel('Buat tiket')
         .setStyle(ButtonStyle.Success),
       new ButtonBuilder()
         .setCustomId('sup_panel_mine')
-        .setLabel('📋 My Tickets')
+        .setLabel('Tiket saya')
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId('sup_panel_guide')
-        .setLabel('❓ Support Guide')
+        .setLabel('Panduan')
         .setStyle(ButtonStyle.Primary)
     ),
   ];
@@ -96,7 +92,7 @@ async function openSupportCategoryMenu(interaction) {
     .setPlaceholder('Pilih kategori bantuan...')
     .addOptions(
       { label: 'General Support', value: 'General Support', description: 'Pertanyaan umum seputar DapCode' },
-      { label: 'Purchase Verification', value: 'Purchase Verification', description: 'Kendala verifikasi pembelian BeliSC' },
+      { label: 'Purchase Verification', value: 'Purchase Verification', description: 'Kendala verifikasi pembelian di Lynk.id' },
       { label: 'Product Support', value: 'Product Support', description: 'Bantuan teknis produk yang kamu miliki' },
       { label: 'Bug Report', value: 'Bug Report', description: 'Laporkan bug melalui tiket privat' }
     );
@@ -198,17 +194,17 @@ async function handleSupportCommand(interaction) {
 
     if (panelMsg) {
       await panelMsg.edit({
-        embeds: [buildSupportPanelEmbed(interaction.guild)],
+        embeds: [buildSupportPanelEmbed(settings)],
         components: buildSupportPanelButtons(),
       });
       return safeReply(interaction, {
-        content: `✅ Panel **DapCode Support Center** di <#${openTicketChannel.id}> berhasil diperbarui (tanpa duplikat).`,
+        content: `Panel **Butuh bantuan?** di <#${openTicketChannel.id}> berhasil diperbarui.`,
         ephemeral: true,
       });
     }
 
     const created = await openTicketChannel.send({
-      embeds: [buildSupportPanelEmbed(interaction.guild)],
+      embeds: [buildSupportPanelEmbed(settings)],
       components: buildSupportPanelButtons(),
     });
     updateGuildSettings(interaction.guildId, {
@@ -528,16 +524,16 @@ async function handleDocumentation(interaction) {
   }
 
   const embed = new EmbedBuilder()
-    .setColor('#22c55e')
+    .setColor('#23896F')
     .setTitle(`Dokumentasi Resmi — ${product.name} (v${product.version})`)
     .addFields(
-      { name: 'Installation Guide', value: '1. Ekstrak source code resmi dari BeliSC.\n2. Salin `.env.example` ke `.env` dan isi konfigurasi database.\n3. Jalankan `npm install` lalu `npm run build && npm start`.' },
-      { name: 'Customization Guide', value: 'Ubah logo, warna tema, dan pengaturan toko melalui file konfigurasi atau panel admin bawaan.' },
-      { name: 'Frequently Asked Questions', value: 'Jika menemui error instalasi, buat tiket privat melalui `/support create` → **Product Support**.' },
-      { name: 'Version Compatibility', value: `Kompatibel dengan rilis aktif **v${product.version}** (Node.js 20+).` },
-      { name: 'Link Dokumentasi Resmi', value: product.docsUrl ? `[Buka Dokumentasi](${product.docsUrl})` : 'Gunakan panduan di paket resmi BeliSC.' }
+      { name: 'Installation Guide', value: '1. Ekstrak file ZIP source code resmi dari Lynk.id.\n2. Ikuti panduan pemasangan yang ada di dalam paket ZIP.\n3. Jalankan aplikasi sesuai instruksi.' },
+      { name: 'Customization Guide', value: 'Ubah logo, warna tema, dan pengaturan melalui file konfigurasi atau panel admin bawaan.' },
+      { name: 'Bantuan', value: 'Jika menemui kendala pemasangan, buat tiket privat melalui channel open-ticket.' },
+      { name: 'Version Compatibility', value: `Kompatibel dengan rilis aktif **v${product.version}**.` },
+      { name: 'Link Dokumentasi Resmi', value: product.docsUrl ? `[Buka Dokumentasi](${product.docsUrl})` : 'Gunakan panduan di paket ZIP resmi.' }
     )
-    .setFooter({ text: 'DapCode Assistant • Documentation' });
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   await safeReply(interaction, { embeds: [embed], ephemeral: true });
 }
@@ -553,30 +549,28 @@ async function handleDownload(interaction) {
   const owned = hasOwnership(interaction.guildId, interaction.user.id, product.id);
   if (!owned) {
     const embed = new EmbedBuilder()
-      .setColor('#f59e0b')
+      .setColor('#F07A24')
       .setTitle(`Akses Download — ${product.name}`)
       .setDescription(
-        `Kamu belum tercatat sebagai pemilik terverifikasi **${product.name}**.\n\nBeli produk secara resmi di **BeliSC**, lalu ajukan verifikasi dengan \`/verify\`.`
-      );
+        `Kamu belum tercatat sebagai pemilik terverifikasi **${product.name}**.\n\nBeli produk secara resmi di **dapcode.pages.dev** atau **Lynk.id**, lalu verifikasi email pembelianmu.`
+      )
+      .setFooter({ text: 'DapCode • dapcode.pages.dev' });
     const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setLabel('Buy Now (BeliSC)').setStyle(ButtonStyle.Link).setURL(product.marketplaceUrl || 'https://belisc.com')
+      new ButtonBuilder().setLabel('Beli di Lynk').setStyle(ButtonStyle.Link).setURL(product.marketplaceUrl || 'https://lynk.id/dapwave')
     );
     return safeReply(interaction, { embeds: [embed], components: [row], ephemeral: true });
   }
 
   const embed = new EmbedBuilder()
-    .setColor('#22c55e')
+    .setColor('#23896F')
     .setTitle(`Informasi Download — ${product.name} (v${product.version})`)
     .setDescription(
-      `Kepemilikan kamu atas **${product.name}** sudah terverifikasi!\n\nDemi keamanan lisensi, pengunduhan file source code dilakukan langsung melalui **dashboard resmi BeliSC** pada akun yang kamu gunakan saat membeli.`
+      `Kepemilikan kamu atas **${product.name}** sudah terverifikasi.\n\nPengunduhan file ZIP dilakukan langsung melalui link unduhan resmi dari **Lynk.id** pada email pembelian kamu.`
     )
-    .addFields(
-      { name: 'Langkah Download Resmi', value: '1. Login ke [belisc.com/dashboard](https://belisc.com/dashboard)\n2. Buka menu **Pesanan / Pembelian Saya**\n3. Unduh versi terbaru dari produk yang sudah dibeli.' }
-    )
-    .setFooter({ text: 'DapCode Assistant tidak membagikan file ZIP premium secara langsung di Discord.' });
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setLabel('Buka Dashboard BeliSC').setStyle(ButtonStyle.Link).setURL('https://belisc.com/dashboard')
+    new ButtonBuilder().setLabel('Buka Toko DapCode').setStyle(ButtonStyle.Link).setURL('https://dapcode.pages.dev')
   );
 
   await safeReply(interaction, { embeds: [embed], components: [row], ephemeral: true });

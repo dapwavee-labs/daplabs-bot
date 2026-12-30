@@ -128,6 +128,10 @@ const {
   broadcastWebsiteNotification,
   registerMarketplaceListeners,
 } = require('./features/dapcode/marketplace');
+const {
+  handleSetupPanels,
+  handlePanelButtons,
+} = require('./features/dapcode/panels');
 const { getGuildConfig } = require('./configStore');
 
 const token = process.env.DISCORD_TOKEN;
@@ -254,6 +258,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handleGiveawayButton(interaction)) return;
       if (await handlePollButton(interaction)) return;
       if (await handleMarketplaceButtons(interaction)) return;
+      if (await handlePanelButtons(interaction)) return;
       return;
     }
 
@@ -464,6 +469,9 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'cabut-pembeli':
         await handleBuyerRoleAction(interaction, 'revoke');
+        break;
+      case 'setup-panels':
+        await handleSetupPanels(interaction);
         break;
       default:
         break;
