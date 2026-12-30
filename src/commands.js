@@ -98,7 +98,7 @@ const commandBuilders = [
 
   new SlashCommandBuilder()
     .setName('setup-panels')
-    .setDescription('[Admin] Pratinjau & pasang panel channel (banner menyatu)')
+    .setDescription('[Admin] Pratinjau & pasang panel channel (banner + judul besar)')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption((o) =>
       o
@@ -106,17 +106,24 @@ const commandBuilders = [
         .setDescription('Pilih panel')
         .setRequired(true)
         .addChoices(
-          { name: 'Contoh Banner (open-ticket, bug-reports, rules)', value: 'contoh_banner' },
-          { name: 'Semua Panel', value: 'semua' },
-          { name: 'open-ticket — Butuh bantuan?', value: 'open-ticket' },
-          { name: 'bug-reports — Lapor bug', value: 'bug-reports' },
-          { name: 'rules — Peraturan DapCode', value: 'rules' },
-          { name: 'faq — Yang sering ditanya', value: 'faq' },
-          { name: 'get-roles — Kamu yang mana?', value: 'get-roles' },
-          { name: 'suggestions — Titip ide website', value: 'suggestions' },
-          { name: 'reviews — Ulasan pembeli', value: 'reviews' },
-          { name: 'leaderboard — Dukung DapCode', value: 'leaderboard' },
-          { name: 'product-showcase — RestoFlow', value: 'product-showcase' }
+          { name: 'Contoh Judul Besar (02-rules, 14-faq, 15-open-ticket)', value: 'contoh_judul' },
+          { name: 'Semua 16 Panel', value: 'semua' },
+          { name: '02-rules — Aturan main di DapCode', value: 'rules' },
+          { name: '03-announcements — DapCode sudah buka', value: 'announcements' },
+          { name: '04-get-roles — Pilih peranmu', value: 'get-roles' },
+          { name: '05-leaderboard — Donatur teratas', value: 'leaderboard' },
+          { name: '06-product-showcase — RestoFlow', value: 'product-showcase' },
+          { name: '07-new-releases — Rilisan terbaru', value: 'new-releases' },
+          { name: '08-public-changelog — Catatan pembaruan', value: 'public-changelog' },
+          { name: '09-reviews — Ulasan pembeli', value: 'reviews' },
+          { name: '10-general — Ceritain tentang kamu', value: 'general' },
+          { name: '11-showcase — Tunjukkan karyamu', value: 'showcase' },
+          { name: '12-dev-talk — Tanya dan bantu sesama', value: 'dev-talk' },
+          { name: '13-suggestions — Mau website apa berikutnya?', value: 'suggestions' },
+          { name: '14-faq — Tanya jawab', value: 'faq' },
+          { name: '15-open-ticket — Pusat bantuan DapCode', value: 'open-ticket' },
+          { name: '16-bug-reports — Laporkan masalah', value: 'bug-reports' },
+          { name: '17-dont-chat — Jangan kirim pesan apa pun', value: 'dont-chat' }
         )
     ),
 
