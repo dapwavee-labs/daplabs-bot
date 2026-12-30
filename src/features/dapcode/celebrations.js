@@ -7,40 +7,14 @@ const {
   getDonationLeaderboard,
   formatRupiah,
 } = require('../../dapcodeStore');
+const { getGreeting } = require('../greetings');
+const { sendGreeting } = require('../welcomeCard');
 const { safeReply } = require('../../utils/rateLimiter');
 
 // === 1. SERVER BOOST CARD ===
-function buildBoostEmbed(member) {
-  const guild = member.guild;
-  const boostCount = guild.premiumSubscriptionCount || 0;
-  const boostTier = guild.premiumTier || 0;
-
-  return new EmbedBuilder()
-    .setColor('#f47fff')
-    .setTitle('🌟 New Server Boost')
-    .setDescription(`<@${member.id}> baru saja boost server — terima kasih banyak! 🌟`)
-    .addFields({
-      name: 'Boosts',
-      value: `Server sekarang memiliki **${boostCount} boosts** · **Level ${boostTier}** 💖`,
-    })
-    .setThumbnail(member.user.displayAvatarURL({ extension: 'png', size: 256 }))
-    .setTimestamp();
-}
-
 async function sendBoostAnnouncement(member, overrideChannel = null) {
-  const settings = getGuildSettings(member.guild.id);
-  const channelId = overrideChannel ? overrideChannel.id : settings.boostChannelId;
-  if (!channelId) return false;
-  if (!overrideChannel && settings.boostEnabled === false) return false;
-
-  const channel = overrideChannel || (await member.guild.channels.fetch(channelId).catch(() => null));
-  if (!channel || !channel.isTextBased()) return false;
-
-  await channel.send({
-    content: `Terima kasih <@${member.id}>! 🌟`,
-    embeds: [buildBoostEmbed(member)],
-  });
-  return true;
+  if (!overrideChannel && !getGreeting(member.guild.id, 'boost').enabled) return false;
+  return sendGreeting(member, 'boost', overrideChannel);
 }
 
 async function handleSetupBoost(interaction) {
