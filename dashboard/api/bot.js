@@ -4,10 +4,10 @@ module.exports = async (req, res) => {
   if (!base) return res.status(500).json({ error: 'BOT_URL belum diisi di Vercel.' });
 
   const path = String(req.query.path || '');
-  if (!/^(status|guilds\/\d+(\/[a-z]+(\/test)?)?)$/.test(path)) {
+  if (!/^(status|update|guilds\/\d+(\/[a-z]+(\/(test|send))?)?)$/.test(path)) {
     return res.status(400).json({ error: 'Alamat tidak dikenal.' });
   }
-  const hasBody = req.method === 'PUT';
+  const hasBody = req.method === 'PUT' || req.method === 'POST';
   try {
     const upstream = await fetch(`${base}/api/dashboard/${path}`, {
       method: req.method,
@@ -15,7 +15,7 @@ module.exports = async (req, res) => {
         'x-dashboard-key': req.headers['x-dashboard-key'] || '',
         ...(hasBody && { 'content-type': 'application/json' }),
       },
-      body: hasBody ? JSON.stringify(req.body) : undefined,
+      body: hasBody ? JSON.stringify(req.body || {}) : undefined,
       signal: AbortSignal.timeout(8000),
     });
     res.status(upstream.status).json(await upstream.json());

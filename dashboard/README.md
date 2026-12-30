@@ -8,3 +8,7 @@ Seluruh tampilan ada di satu file: `index.html`. Dibuka langsung dari komputer, 
 4. Deploy, buka alamatnya, masuk pakai `DASHBOARD_KEY`.
 
 Kalau `BOT_URL` masih `http://` (bukan `https://`), kunci dikirim tanpa enkripsi dari Vercel ke bot.
+
+## Bot tetap nyala 24 jam
+
+Jalankan bot dengan `src/index.js`. File itu menjaga `src/bot.js`: menyalakannya lagi kalau mati, dan menarik versi baru dari branch GitHub yang dipakai tiap 5 menit. Kalau versi baru langsung rusak, bot kembali ke versi sebelumnya. Folder bot harus hasil `git clone`. Matikan dengan `AUTO_UPDATE=0`.

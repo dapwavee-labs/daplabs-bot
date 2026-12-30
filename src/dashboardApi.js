@@ -2,7 +2,8 @@
 const crypto = require('crypto');
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
 const { getGuildSettings, updateGuildSettings } = require('./dapcodeStore');
-const { getGreeting, saveGreeting } = require('./features/greetings');
+const { getGreeting, saveGreeting, fill, buildEmbed } = require('./features/greetings');
+const { getCustomCommands, saveCustomCommands, syncCommands } = require('./features/customCommands');
 const { sendGreeting } = require('./features/welcomeCard');
 const { getLevelConfig, sendLevelUp } = require('./features/dapcode/leveling');
 
@@ -90,6 +91,52 @@ function cleanLevel(body, pick) {
   };
 }
 
+// Izin yang dipakai fitur bot. Administrator sengaja tidak diminta.
+const PERMISSIONS = {
+  ViewChannel: 'Lihat channel',
+  SendMessages: 'Kirim pesan',
+  EmbedLinks: 'Kirim embed',
+  AttachFiles: 'Kirim gambar',
+  ReadMessageHistory: 'Baca riwayat pesan',
+  ManageRoles: 'Atur role',
+  ManageChannels: 'Atur channel',
+  MentionEveryone: 'Sebut @everyone',
+};
+
+async function readConnection(client, guild, channels) {
+  const me = await guild.members.fetchMe();
+  const s = getGuildSettings(guild.id);
+  const used = new Set([
+    ...GREETINGS.map((t) => getGreeting(guild.id, t)).filter((g) => g.enabled).map((g) => g.channelId),
+    getLevelConfig(guild.id).channelId,
+    ...CHANNEL_SETTINGS.map((k) => s[k]),
+  ].filter(Boolean));
+  const need = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
+  const appId = client.application?.id || client.user.id;
+  const bits = Object.keys(PERMISSIONS).reduce((sum, k) => sum | PermissionFlagsBits[k], 0n);
+  return {
+    ping: Math.max(0, Math.round(client.ws?.ping ?? 0)),
+    permissions: Object.entries(PERMISSIONS).map(([k, label]) => ({ label, ok: me.permissions.has(PermissionFlagsBits[k]) })),
+    blocked: channels.filter((c) => used.has(c.id) && !c.permissionsFor(me)?.has(need)).map((c) => c.name),
+    portal: `https://discord.com/developers/applications/${appId}/bot`,
+    invite: `https://discord.com/oauth2/authorize?client_id=${appId}&scope=bot+applications.commands&permissions=${bits}&guild_id=${guild.id}`,
+  };
+}
+
+async function sendAnnouncement(guild, body, pick) {
+  const msg = cleanGreeting({ ...body, enabled: true, card: false, embed: { ...body.embed, thumbnail: false } }, pick);
+  const mention = ['everyone', 'here'].includes(body.mention) ? body.mention : null;
+  const me = await guild.members.fetchMe();
+  const channel = await guild.channels.fetch(msg.channelId);
+  const embed = buildEmbed(msg.embed, me);
+  const content = [mention && `@${mention}`, fill(msg.content, me)].filter(Boolean).join('\n').slice(0, 2000);
+  await channel.send({
+    content: content || undefined,
+    embeds: embed ? [embed] : [],
+    allowedMentions: { parse: mention ? ['everyone'] : [] },
+  });
+}
+
 function readModules(guildId) {
   const s = getGuildSettings(guildId);
   const autoRole = s.memberRoleId || s.autoRoleId || null;
@@ -97,6 +144,7 @@ function readModules(guildId) {
     ...Object.fromEntries(GREETINGS.map((t) => [t, getGreeting(guildId, t)])),
     autorole: { enabled: Boolean(autoRole) && s.autoRoleEnabled !== false, roleId: autoRole },
     level: getLevelConfig(guildId),
+    commands: { list: getCustomCommands(guildId) },
     channels: Object.fromEntries(CHANNEL_SETTINGS.map((k) => [k, s[k] || null])),
   };
 }
@@ -116,6 +164,20 @@ function saveModule(guildId, name, body, pick) {
     if ((body[key] || null) !== (current[key] || null)) patch[key] = pick.channel(body[key]);
   }
   return updateGuildSettings(guildId, patch);
+}
+
+// Minta penjaga (src/index.js) memeriksa versi baru di GitHub.
+let updating = null;
+function requestUpdate() {
+  if (!process.send) throw new Error('Update otomatis nggak aktif di hosting ini.');
+  updating ??= new Promise((resolve, reject) => {
+    const done = (fn, value) => { clearTimeout(timer); process.off('message', onReply); updating = null; fn(value); };
+    const onReply = (r) => (r.error ? done(reject, new Error(`Gagal update: ${r.error}`)) : done(resolve, r));
+    const timer = setTimeout(() => done(reject, new Error('Update masih berjalan. Cek lagi sebentar.')), 7000);
+    process.on('message', onReply);
+    process.send('update');
+  });
+  return updating;
 }
 
 function registerDashboardApi(app, client) {
@@ -141,7 +203,8 @@ function registerDashboardApi(app, client) {
       if (name && !names.includes(name)) return res.status(404).json({ error: 'Fitur tidak dikenal.' });
       res.json(await handler(req, guild));
     } catch (err) {
-      res.status(400).json({ error: err.message });
+      const noAccess = [50001, 50013].includes(err.code);
+      res.status(400).json({ error: noAccess ? 'Bot belum punya izin. Cek halaman Koneksi.' : err.message });
     }
   };
 
@@ -152,6 +215,8 @@ function registerDashboardApi(app, client) {
     uptimeSec: Math.floor(process.uptime()),
     guilds: client.guilds.cache.map((g) => ({ id: g.id, name: g.name })),
   })));
+
+  app.post('/api/dashboard/update', route([], requestUpdate));
 
   app.get('/api/dashboard/guilds/:guildId', route([], async (req, guild) => {
     const channels = await textChannels(guild);
@@ -165,12 +230,23 @@ function registerDashboardApi(app, client) {
       channels: channels.map((c) => ({ id: c.id, name: c.name })),
       roles: (await assignableRoles(guild)).map((r) => ({ id: r.id, name: r.name, color: r.hexColor })),
       modules: readModules(guild.id),
+      connection: await readConnection(client, guild, channels),
     };
   }));
 
-  app.put('/api/dashboard/guilds/:guildId/:name', route([...GREETINGS, 'autorole', 'level', 'channels'], async (req, guild) => {
+  app.put('/api/dashboard/guilds/:guildId/:name', route([...GREETINGS, 'autorole', 'level', 'channels', 'commands'], async (req, guild) => {
+    if (req.params.name === 'commands') {
+      await saveCustomCommands(guild, req.body?.list);
+      return readModules(guild.id);
+    }
     saveModule(guild.id, req.params.name, req.body || {}, await pickers(guild));
     return readModules(guild.id);
+  }));
+
+  app.post('/api/dashboard/guilds/:guildId/:name/send', route(['announce', 'commands'], async (req, guild) => {
+    if (req.params.name === 'commands') return { total: (await syncCommands(guild)).size };
+    await sendAnnouncement(guild, req.body || {}, await pickers(guild));
+    return { ok: true };
   }));
 
   // Kirim contoh memakai akun bot sebagai "member".

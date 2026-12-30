@@ -5,6 +5,7 @@ const {
   REST,
   Routes,
 } = require('discord.js');
+const { getGuildSettings } = require('./dapcodeStore');
 
 // Daftar Slash Command DapWave yang bersih, ringkas, dan mudah digunakan (tanpa command sampah/duplikat)
 const commandBuilders = [
@@ -248,15 +249,23 @@ const commandBuilders = [
     .addSubcommand((sub) => sub.setName('backup').setDescription('Kirim backup database JSON ke channel staf')),
 ];
 
+const builtIn = commandBuilders.map((cmd) => cmd.toJSON());
+const isBuiltIn = (name) => builtIn.some((c) => c.name === name);
+
+// Command bawaan ditambah command buatan sendiri dari dashboard.
+function buildGuildCommands(custom = []) {
+  return [...builtIn, ...custom.map(({ name, description }) => ({ type: 1, name, description }))];
+}
+
 async function registerCommands(token, clientId, guildIds = []) {
   const rest = new REST({ version: '10' }).setToken(token);
-  const body = commandBuilders.map((cmd) => cmd.toJSON());
 
   if (guildIds.length > 0) {
     await rest.put(Routes.applicationCommands(clientId), { body: [] }).catch(() => {});
 
     for (const guildId of guildIds) {
       try {
+        const body = buildGuildCommands(getGuildSettings(guildId).customCommands);
         await rest.put(Routes.applicationGuildCommands(clientId, guildId), { body });
         console.log(`[Commands] Berhasil daftar ${body.length} slash command bersih di server ${guildId}.`);
       } catch (err) {
@@ -264,11 +273,13 @@ async function registerCommands(token, clientId, guildIds = []) {
       }
     }
   } else {
-    await rest.put(Routes.applicationCommands(clientId), { body });
-    console.log(`[Commands] Berhasil mendaftarkan ${body.length} slash command (global).`);
+    await rest.put(Routes.applicationCommands(clientId), { body: builtIn });
+    console.log(`[Commands] Berhasil mendaftarkan ${builtIn.length} slash command (global).`);
   }
 }
 
 module.exports = {
+  buildGuildCommands,
+  isBuiltIn,
   registerCommands,
 };
