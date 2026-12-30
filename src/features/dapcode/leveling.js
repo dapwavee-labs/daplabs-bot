@@ -10,6 +10,7 @@ const {
 } = require('discord.js');
 const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 const { getBadgeTiers } = require('../../configStore');
+const { record } = require('../stats');
 const {
   getGuildSettings,
   addUserXp,
@@ -526,6 +527,7 @@ function registerLevelingListener(client) {
     if (!res.leveledUp) return;
 
     const level = Math.max(1, res.level);
+    record(message.guild.id, 'level', message.author.globalName || message.author.username);
     const earned = cfg.roles.filter((r) => r.level <= level).map((r) => r.roleId);
     const missing = earned.filter((id) => message.member && !message.member.roles.cache.has(id));
     for (const id of missing) {

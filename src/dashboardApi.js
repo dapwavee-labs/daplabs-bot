@@ -1,7 +1,8 @@
 // API untuk dashboard web. Mati total kalau DASHBOARD_KEY belum diisi.
 const crypto = require('crypto');
 const { ChannelType, PermissionFlagsBits } = require('discord.js');
-const { getGuildSettings, updateGuildSettings } = require('./dapcodeStore');
+const { getGuildSettings, updateGuildSettings, getLevelLeaderboard } = require('./dapcodeStore');
+const { readStats } = require('./features/stats');
 const { getGreeting, saveGreeting, fill, buildEmbed } = require('./features/greetings');
 const { getCustomCommands, saveCustomCommands, syncCommands } = require('./features/customCommands');
 const { sendGreeting } = require('./features/welcomeCard');
@@ -120,6 +121,19 @@ async function readConnection(client, guild, channels) {
     portal: `https://discord.com/developers/applications/${appId}/bot`,
     invite: `https://discord.com/oauth2/authorize?client_id=${appId}&scope=bot+applications.commands&permissions=${bits}&guild_id=${guild.id}`,
   };
+}
+
+async function topMembers(guild) {
+  const list = getLevelLeaderboard(guild.id, 5);
+  return Promise.all(list.map(async ({ userId, level, messages }) => {
+    const member = await guild.members.fetch(userId).catch(() => null);
+    return {
+      name: member ? member.displayName : 'Sudah keluar',
+      avatar: member?.user.displayAvatarURL({ extension: 'png', size: 64 }) || null,
+      level: Math.max(1, level),
+      messages: messages || 0,
+    };
+  }));
 }
 
 async function sendAnnouncement(guild, body, pick) {
@@ -243,6 +257,8 @@ function registerDashboardApi(app, client) {
       channels: channels.map((c) => ({ id: c.id, name: c.name })),
       roles: (await assignableRoles(guild)).map((r) => ({ id: r.id, name: r.name, color: r.hexColor })),
       modules: readModules(guild.id),
+      stats: readStats(guild.id),
+      top: await topMembers(guild),
       connection: await readConnection(client, guild, channels),
     };
   }));
