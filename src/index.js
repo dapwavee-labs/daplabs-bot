@@ -6,8 +6,10 @@ const { startHttpServer } = require('./server');
 const {
   handleSetupWelcome,
   handleTestWelcome,
-  sendWelcomeForMember,
+  sendGreeting,
 } = require('./features/welcomeCard');
+const { getGreeting } = require('./features/greetings');
+const { registerDashboardApi } = require('./dashboardApi');
 const {
   handleSetupPermissions,
   handlePermissionModalSubmit,
@@ -139,7 +141,6 @@ const {
   handleTestLevelCards,
   registerLevelingListener,
 } = require('./features/dapcode/leveling');
-const { getGuildConfig } = require('./configStore');
 
 const token = process.env.DISCORD_TOKEN;
 const clientId = process.env.DISCORD_CLIENT_ID;
@@ -201,9 +202,7 @@ client.on(Events.GuildMemberAdd, async (member) => {
   try {
     applyAutoRole(member).catch(() => {});
     updateServerCounters(member.guild).catch(() => {});
-    const cfg = getGuildConfig(member.guild.id).welcome;
-    if (!cfg.enabled || !cfg.channelId) return;
-    await sendWelcomeForMember(member);
+    if (getGreeting(member.guild.id, 'join').enabled) await sendGreeting(member, 'join');
   } catch (err) {
     console.error('[Welcome] Gagal kirim welcome card:', err);
   }
@@ -211,6 +210,9 @@ client.on(Events.GuildMemberAdd, async (member) => {
 
 client.on(Events.GuildMemberRemove, async (member) => {
   updateServerCounters(member.guild).catch(() => {});
+  if (getGreeting(member.guild.id, 'leave').enabled) {
+    await sendGreeting(member, 'leave').catch((err) => console.error('[Leave] Gagal kirim pesan keluar:', err.message));
+  }
 });
 
 // Auto Server Boost Card, Membership Screening Auto-Role & Live Counter
@@ -511,7 +513,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 // Jalankan HTTP Server (Health check 24/7 + Webhook Tako.id, Lynk.id, Website Notif & 2-Way Vouch API)
-startHttpServer({
+const app = startHttpServer({
   client,
   onTakoDonation: (payload) => broadcastTakoDonation(client, payload),
   onLynkOrder: (payload) => broadcastLynkOrder(client, payload),
@@ -519,5 +521,6 @@ startHttpServer({
   onWebsiteNotification: (payload) => broadcastWebsiteNotification(client, payload),
   getPublicVouches,
 });
+registerDashboardApi(app, client);
 
 client.login(token);

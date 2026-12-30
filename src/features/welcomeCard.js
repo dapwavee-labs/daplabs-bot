@@ -4,6 +4,7 @@ const { AttachmentBuilder, EmbedBuilder } = require('discord.js');
 const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 const { getGuildConfig, updateGuildConfig } = require('../configStore');
 const { getGuildSettings } = require('../dapcodeStore');
+const { getGreeting, saveGreeting, fill, buildEmbed } = require('./greetings');
 
 const BG_PATH = path.join(__dirname, '..', '..', 'assets', 'welcome-latar-bot.jpg');
 const FONT_PATH = path.join(__dirname, '..', '..', 'assets', 'font', 'Gantari-Variable.ttf');
@@ -44,7 +45,7 @@ function fitText(ctx, rawText, maxWidth, maxSize, minSize, weight) {
   return { text: `${cut.join('').trimEnd()}...`, fontSize: minSize };
 }
 
-async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount }) {
+async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount, title = 'SELAMAT DATANG' }) {
   ensureFontRegistered();
 
   const width = 1024;
@@ -108,7 +109,7 @@ async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount }
   // "SELAMAT DATANG": tengah x 512, y 292, 46 px, tebal 800, #FFF6E2
   ctx.fillStyle = '#FFF6E2';
   ctx.font = '800 46px "Gantari", sans-serif';
-  ctx.fillText('SELAMAT DATANG', 512, 292, 440);
+  ctx.fillText(title || 'SELAMAT DATANG', 512, 292, 440);
 
   // Nama member: tengah x 512, y 335, 32 px -> min 20 px, tebal 700, #FFC857, max width 400 px
   const fittedName = fitText(ctx, displayName, 400, 32, 20, 700);
@@ -126,56 +127,44 @@ async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount }
   return canvas.toBuffer('image/png');
 }
 
-function buildWelcomeMessageText(member) {
-  const settings = getGuildSettings(member.guild.id);
-  const rulesRef = settings.rulesChannelId ? `<#${settings.rulesChannelId}>` : '#rules';
-  const rolesRef = settings.getRolesChannelId ? `<#${settings.getRolesChannelId}>` : '#get-roles';
-  const releasesRef = settings.newReleasesChannelId ? `<#${settings.newReleasesChannelId}>` : '#new-releases';
-  const generalRef = settings.generalChannelId ? `<#${settings.generalChannelId}>` : '#general';
-
-  return [
-    `## Halo <@${member.id}>, makasih udah mampir!`,
-    '-# Source code website siap pakai, plus tempat ngobrol bareng',
-    '',
-    'Mulai dari sini:',
-    `1. Baca ${rulesRef}`,
-    `2. Pilih peran kamu di ${rolesRef}`,
-    `3. Lihat produk terbaru di ${releasesRef}`,
-    `4. Kenalan di ${generalRef}, lagi bikin website apa?`,
-  ].join('\n');
-}
-
-async function sendWelcomeForMember(member, overrideChannel = null) {
-  const settings = getGuildSettings(member.guild.id);
-  const legacyCfg = getGuildConfig(member.guild.id).welcome;
-  const channelId = overrideChannel ? overrideChannel.id : settings.welcomeChannelId || legacyCfg.channelId;
+// type: 'join' (member masuk) atau 'leave' (member keluar)
+async function sendGreeting(member, type, overrideChannel = null) {
+  const cfg = getGreeting(member.guild.id, type);
+  const channelId = overrideChannel ? overrideChannel.id : cfg.channelId;
   if (!channelId) return false;
 
   const channel = overrideChannel || (await member.guild.channels.fetch(channelId).catch(() => null));
   if (!channel || !channel.isTextBased()) return false;
 
-  const messageText = buildWelcomeMessageText(member);
   const files = [];
-
-  try {
-    const buffer = await generateWelcomeCardBuffer({
-      displayName: member.user.globalName || member.user.username,
-      avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
-      memberCount: member.guild.memberCount,
-    });
-    files.push(new AttachmentBuilder(buffer, { name: 'welcome-dapcode.png' }));
-  } catch (err) {
-    console.error('[WelcomeCard] Gagal membuat gambar, mengirim pesan teks saja:', err.message);
+  if (cfg.card) {
+    try {
+      const buffer = await generateWelcomeCardBuffer({
+        displayName: member.user.globalName || member.user.username,
+        avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
+        memberCount: member.guild.memberCount,
+        title: cfg.cardTitle,
+      });
+      files.push(new AttachmentBuilder(buffer, { name: 'welcome-dapcode.png' }));
+    } catch (err) {
+      console.error('[WelcomeCard] Gagal membuat gambar, mengirim pesan teks saja:', err.message);
+    }
   }
 
-  // Pesan biasa (bukan embed) sesuai panduan 01-welcome
+  const content = fill(cfg.content, member).slice(0, 2000);
+  const embed = buildEmbed(cfg.embed, member);
+  if (!content && !embed && !files.length) return false;
+
   await channel.send({
-    content: messageText,
+    content: content || undefined,
+    embeds: embed ? [embed] : [],
     files,
     allowedMentions: { users: [member.id] },
   });
   return true;
 }
+
+const sendWelcomeForMember = (member, overrideChannel = null) => sendGreeting(member, 'join', overrideChannel);
 
 async function handleSetupWelcome(interaction) {
   const channel = interaction.options.getChannel('channel', true);
@@ -186,6 +175,7 @@ async function handleSetupWelcome(interaction) {
     g.welcome.channelId = channel.id;
     g.welcome.enabled = enabled;
   });
+  saveGreeting(interaction.guildId, 'join', { channelId: channel.id, enabled });
 
   const embed = new EmbedBuilder()
     .setColor('#22c55e')
@@ -224,4 +214,5 @@ module.exports = {
   handleSetupWelcome,
   handleTestWelcome,
   sendWelcomeForMember,
+  sendGreeting,
 };
