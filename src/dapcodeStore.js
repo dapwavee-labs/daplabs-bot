@@ -551,6 +551,17 @@ function updateSuggestion(id, patch) {
   return { ...db.suggestions.find((s) => s.id === id) };
 }
 
+function removeRecord(table, guildId, id) {
+  const db = loadDb();
+  const found = db[table].find((x) => x.id === id && x.guildId === guildId);
+  if (!found) return null;
+  db[table] = db[table].filter((x) => x !== found);
+  saveDb(db);
+  return found;
+}
+
+const removeBugReport = (guildId, id) => removeRecord('bugReports', guildId, id);
+const removeSuggestion = (guildId, id) => removeRecord('suggestions', guildId, id);
 const listSuggestions = (guildId) => loadDb().suggestions.filter((s) => s.guildId === guildId).reverse();
 const listBugReports = (guildId) => loadDb().bugReports.filter((b) => b.guildId === guildId).reverse();
 const listWarnings = (guildId) => loadDb().warnings.filter((w) => w.guildId === guildId).reverse();
@@ -895,6 +906,8 @@ module.exports = {
   createSuggestion,
   toggleSuggestionUpvote,
   updateSuggestion,
+  removeSuggestion,
+  removeBugReport,
   listSuggestions,
   listBugReports,
   listWarnings,

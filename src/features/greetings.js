@@ -25,7 +25,7 @@ const DEFAULTS = {
   },
   boost: {
     content: 'Terima kasih {user}! 🌟',
-    picture: 'card',
+    picture: 'boost',
     cardTitle: 'MAKASIH BOOST-NYA',
     embed: {
       enabled: true,
@@ -52,8 +52,9 @@ function getGreeting(guildId, type) {
     boost: Boolean(channelId) && settings.boostEnabled !== false, // dipakai juga oleh /setup-boost
   }[type];
   // Data lama hanya mengenal card nyala atau mati, dan hanya untuk member masuk.
-  const picture = saved.picture ?? (type === 'join' && saved.card === false ? '' : DEFAULTS[type].picture);
-  const { card, ...rest } = saved;
+  // Boost yang tersimpan sebelum bannernya ada ikut memakai banner. Pilihan sesudahnya dihormati.
+  const picture = type === 'boost' && !saved.bannerReady ? DEFAULTS.boost.picture : saved.picture ?? (type === 'join' && saved.card === false ? '' : DEFAULTS[type].picture);
+  const { card, bannerReady, ...rest } = saved;
   return {
     cardBackground: '',
     ...DEFAULTS[type],
@@ -69,7 +70,7 @@ function getGreeting(guildId, type) {
 function saveGreeting(guildId, type, { channelId, ...data }) {
   const greetings = getGuildSettings(guildId).greetings || {};
   updateGuildSettings(guildId, {
-    greetings: { ...greetings, [type]: { ...greetings[type], ...data } },
+    greetings: { ...greetings, [type]: { ...greetings[type], ...data, ...(type === 'boost' && data.picture !== undefined && { bannerReady: true }) } },
     ...(channelId !== undefined && { [CHANNEL_KEYS[type]]: channelId }),
     ...(type === 'boost' && data.enabled !== undefined && { boostEnabled: data.enabled }),
   });
