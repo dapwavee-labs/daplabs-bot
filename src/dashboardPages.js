@@ -84,7 +84,24 @@ async function setIdeaStatus(guild, id, status) {
   }
 }
 
-async function actReport(client, guild, { kind, id, status }) {
+// Pesan laporannya di Discord ikut dihapus. Kalau pesannya sudah tidak ada, dilewati.
+async function removeReport(client, guild, kind, id) {
+  const gone = kind === 'idea' ? store.removeSuggestion(guild.id, id) : store.removeBugReport(guild.id, id);
+  if (!gone) throw new Error('Laporan itu sudah tidak ada.');
+  store.addAuditLog({ guildId: guild.id, action: 'REPORT_DELETE', actorId: client.user.id, targetId: id, details: gone.title });
+  for (const [channelId, messageId] of [[gone.channelId, gone.messageId], [gone.publicChannelId, gone.publicMessageId], [gone.staffChannelId, gone.staffMessageId]]) {
+    if (!channelId || !messageId) continue;
+    const channel = await guild.channels.fetch(channelId).catch(() => null);
+    const message = await channel?.messages.fetch(messageId).catch(() => null);
+    await message?.delete().catch((err) => console.error('[Laporan] Pesan tidak bisa dihapus:', err.message));
+  }
+}
+
+async function actReport(client, guild, { kind, id, status, remove }) {
+  if (remove === true) {
+    await removeReport(client, guild, kind, id);
+    return readReports(guild);
+  }
   if (kind === 'idea') await setIdeaStatus(guild, id, status);
   else if (!(await setBugStatus(guild, id, status, client.user.id))) throw new Error('Laporan tidak ditemukan.');
   return readReports(guild);

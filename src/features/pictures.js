@@ -9,7 +9,7 @@ const MAX_UPLOADS = 20;
 const MAX_BYTES = 700 * 1024;
 
 const BANNERS = {
-  announcements: 'Ada kabar', rules: 'Peraturan', 'get-roles': 'Pilih peran', donation: 'Dukung DapCode',
+  boost: 'Makasih boost-nya',  announcements: 'Ada kabar', rules: 'Peraturan', 'get-roles': 'Pilih peran', donation: 'Dukung DapCode',
   restoflow: 'Produk DapCode', 'new-releases': 'Produk baru', 'public-changelog': 'Apa yang berubah',
   reviews: 'Kata pembeli', general: 'Kenalan', showcase: 'Pamerkan website', 'dev-talk': 'Ngobrol koding',
   suggestions: 'Titip ide', faq: 'Sering ditanya', 'open-ticket': 'Butuh bantuan', 'bug-reports': 'Ketemu bug',
