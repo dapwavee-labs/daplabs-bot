@@ -98,14 +98,14 @@ function buildRulesPanel(settings) {
     altText: 'Banner Peraturan DapCode',
     judul: 'Peraturan DapCode',
     isi: [
-      '1. Saling menghormati. Dilarang SARA, hinaan, dan konten dewasa.',
-      '2. Dilarang spam atau promosi tanpa izin admin.',
-      '3. Source code yang dibeli boleh dipakai untuk usaha sendiri atau proyek klien, namun dilarang dijual ulang atau dibagikan kembali.',
-      '4. Jangan pernah kirim password, kode OTP, token, atau data kartu ke siapa pun, termasuk admin.',
-      '5. Pembelian resmi hanya melalui **dapcode.pages.dev** atau **lynk.id/dapwave**.',
-      `6. Jangan mengirim pesan apa pun di ${dontChatRef} — akun akan otomatis di-ban.`,
+      '`01` · Saling menghormati. Dilarang SARA, hinaan, dan konten dewasa.',
+      '`02` · Dilarang spam atau promosi tanpa izin admin.',
+      '`03` · Source code yang dibeli boleh dipakai untuk usaha sendiri atau proyek klien, namun dilarang dijual ulang atau dibagikan kembali.',
+      '`04` · Jangan pernah kirim password, kode OTP, token, atau data kartu ke siapa pun, termasuk admin.',
+      '`05` · Pembelian resmi hanya melalui **dapcode.pages.dev** atau **lynk.id/dapwave**.',
+      `\`06\` · Jangan mengirim pesan apa pun di ${dontChatRef} — akun akan otomatis di-ban.`,
       '',
-      'Pelanggaran dapat dikenakan peringatan, timeout, hingga ban permanen.',
+      '• Pelanggaran dapat dikenakan peringatan, timeout, hingga ban permanen.',
     ].join('\n'),
   });
 }
@@ -142,7 +142,13 @@ function buildGetRolesPanel(settings) {
     bannerFile: 'get-roles.png',
     altText: 'Banner Pilih Peran DapCode',
     judul: 'Pilih Peran',
-    isi: 'Pilih peran yang paling sesuai dengan kamu, boleh lebih dari satu. Klik tombol yang sama lagi untuk melepas peran.',
+    isi: [
+      'Pilih peran yang paling sesuai dengan kamu, boleh lebih dari satu.',
+      '',
+      '• Baris atas — peran profil kamu di komunitas.',
+      '• Baris bawah — notifikasi produk baru & promo.',
+      '• Klik tombol yang sama lagi untuk melepas peran.',
+    ].join('\n'),
     components: [row1, row2],
   });
 }
@@ -199,7 +205,7 @@ function buildProductShowcasePanel() {
     fields: [
       { name: 'Harga', value: 'Rp100.000', inline: true },
       { name: 'Bentuk', value: 'File ZIP & panduan', inline: true },
-      { name: 'Cocok untuk', value: 'Restoran, kafe, freelancer', inline: false },
+      { name: 'Cocok untuk', value: 'Restoran & kafe', inline: true },
     ],
     components: [row],
     inBannerSubdir: false,
@@ -247,7 +253,13 @@ function buildGeneralPanel() {
     bannerFile: 'general.png',
     altText: 'Banner General DapCode',
     judul: 'Ruang Obrolan',
-    isi: 'Kenalan yuk! Tulis namamu, sedang membuat website apa, dan bagian mana yang paling menantang.',
+    isi: [
+      'Tempat ngobrol santai semua member DapCode. Kenalan dulu, yuk!',
+      '',
+      '• Tulis namamu dan kesibukan sekarang.',
+      '• Lagi bikin website atau proyek apa?',
+      '• Bagian mana yang paling seru atau menantang?',
+    ].join('\n'),
   });
 }
 
@@ -257,7 +269,12 @@ function buildShowcasePanel() {
     bannerFile: 'showcase.png',
     altText: 'Banner Showcase DapCode',
     judul: 'Pamer Karya',
-    isi: 'Bagikan tangkapan layar, tautan, dan cerita singkat tentang websitemu. Saling apresiasi dan berikan masukan yang membangun.',
+    isi: [
+      'Tunjukkan website yang sedang atau sudah kamu bangun — yang belum selesai juga boleh.',
+      '',
+      '• Bagikan tangkapan layar, tautan, dan cerita singkatnya.',
+      '• Saling apresiasi dan berikan masukan yang membangun.',
+    ].join('\n'),
   });
 }
 
@@ -268,7 +285,13 @@ function buildDevTalkPanel(settings) {
     bannerFile: 'dev-talk.png',
     altText: 'Banner Dev Talk DapCode',
     judul: 'Diskusi Koding',
-    isi: `Butuh bantuan soal error? Sertakan apa yang sudah dicoba, pesan error, dan potongan kodenya. Pastikan password dan token sudah dihapus sebelum dikirim. Untuk kendala produk DapCode, laporkan di ${bugRef}.`,
+    isi: [
+      'Tempat tanya error, berbagi tips, dan ngobrol seputar koding.',
+      '',
+      '• Sertakan apa yang sudah dicoba, pesan error, dan potongan kodenya.',
+      '• Hapus password dan token sebelum mengirim kode.',
+      `• Untuk kendala produk DapCode, laporkan di ${bugRef}.`,
+    ].join('\n'),
   });
 }
 
@@ -281,7 +304,12 @@ function buildSuggestionsPanel() {
     bannerFile: 'suggestions.png',
     altText: 'Banner Titip Ide DapCode',
     judul: 'Titip Ide',
-    isi: 'Punya ide website yang ingin DapCode buat berikutnya? Klik tombol di bawah, tulis idemu, dan biarkan member lain ikut memilih.',
+    isi: [
+      'Punya ide website yang ingin DapCode buat berikutnya?',
+      '',
+      '• Klik tombol di bawah untuk mengirim ide kamu.',
+      '• Member lain bisa ikut memilih dengan reaksi 👍 atau 👎.',
+    ].join('\n'),
     components: [row],
   });
 }
@@ -294,12 +322,12 @@ function buildFaqPanel(settings) {
     altText: 'Banner Tanya Jawab DapCode',
     judul: 'Tanya Jawab',
     isi: [
-      '**Apa yang saya dapat?**\nFile ZIP berisi source code lengkap beserta panduan pemasangan.',
-      '**Bayarnya lewat mana?**\nMelalui Lynk.id lewat tombol beli resmi di dapcode.pages.dev.',
-      '**Boleh dipakai untuk klien?**\nBoleh. Yang dilarang adalah menjual ulang atau membagikan ulang source code-nya.',
-      '**Bisa refund?**\nTidak, karena produk bersifat digital. Pastikan cek demo dan detail produk sebelum membeli.',
-      '**Dibuat pakai AI?**\nAda bagian yang dibantu AI dan tetap dicek serta dirapikan secara manual.',
-      `**Ada kendala setelah membeli?**\nBuat tiket bantuan privat di ${openTicketRef}.`,
+      '**• Apa yang saya dapat?**\n— File ZIP berisi source code lengkap beserta panduan pemasangan.',
+      '**• Bayarnya lewat mana?**\n— Melalui Lynk.id lewat tombol beli resmi di **dapcode.pages.dev**.',
+      '**• Boleh dipakai untuk klien?**\n— Boleh. Yang dilarang adalah menjual ulang atau membagikan ulang source code-nya.',
+      '**• Bisa refund?**\n— Tidak, karena produk bersifat digital. Pastikan cek demo dan detail produk sebelum membeli.',
+      '**• Dibuat pakai AI?**\n— Ada bagian yang dibantu AI dan tetap dicek serta dirapikan secara manual.',
+      `**• Ada kendala setelah membeli?**\n— Buat tiket bantuan privat di ${openTicketRef}.`,
     ].join('\n\n'),
   });
 }
@@ -317,7 +345,13 @@ function buildOpenTicketPanel(settings) {
     bannerFile: 'open-ticket.png',
     altText: 'Banner Pusat Bantuan DapCode',
     judul: 'Pusat Bantuan',
-    isi: `Buat tiket privat untuk pertanyaan pembelian, pemasangan, atau produk DapCode. Siapkan nama produk dan jelaskan kendalanya. Cek ${faqRef} terlebih dahulu, siapa tahu jawabannya sudah tersedia.`,
+    isi: [
+      'Buat tiket privat untuk pertanyaan pembelian, pemasangan, atau produk DapCode.',
+      '',
+      '• Siapkan nama produk dan jelaskan kendalanya.',
+      `• Cek ${faqRef} terlebih dahulu, siapa tahu jawabannya sudah tersedia.`,
+      '• Jangan bagikan password, kode OTP, atau data kartu sensitif.',
+    ].join('\n'),
     components: [row],
   });
 }
@@ -333,7 +367,15 @@ function buildBugReportsPanel() {
     bannerFile: 'bug-reports.png',
     altText: 'Banner Laporkan Masalah DapCode',
     judul: 'Lapor Bug',
-    isi: 'Sebutkan nama produk, langkah sampai error muncul, serta browser atau perangkat yang digunakan. Tambahkan screenshot bila ada.\nStatus laporan: Baru · Dicek · Selesai · Ditutup',
+    isi: [
+      'Menemukan error atau kendala pada produk DapCode? Kirim laporan lewat tombol di bawah.',
+      '',
+      '• Sebutkan nama produk dan langkah sampai error muncul.',
+      '• Sertakan browser atau perangkat yang digunakan.',
+      '• Tambahkan screenshot bila ada.',
+      '',
+      '**• Status Laporan**\n— Baru · Dicek · Selesai · Ditutup',
+    ].join('\n'),
     components: [row],
   });
 }
@@ -344,7 +386,12 @@ function buildDontChatPanel() {
     bannerFile: 'dont-chat.png',
     altText: 'Banner Jangan Kirim Pesan',
     judul: 'Jangan Kirim Pesan',
-    isi: 'Channel ini adalah jebakan otomatis untuk bot spam atau akun yang dibajak. Akun yang mengirim pesan di sini akan otomatis di-ban dan seluruh pesannya dihapus.',
+    isi: [
+      'Channel ini adalah jebakan otomatis untuk bot spam atau akun yang dibajak.',
+      '',
+      '• Akun yang mengirim pesan di sini akan otomatis di-ban.',
+      '• Seluruh pesan dari akun tersebut akan langsung dihapus.',
+    ].join('\n'),
   });
 }
 

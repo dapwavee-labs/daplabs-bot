@@ -7,7 +7,7 @@ const {
 } = require('discord.js');
 const { safeReply } = require('../../utils/rateLimiter');
 
-const BRAND_COLOR = '#22c55e';
+const BRAND_COLOR = '#23896F';
 
 function isStaffOrAdmin(member) {
   if (!member?.permissions) return false;
@@ -70,7 +70,7 @@ function buildHelpEmbed(sectionKey, isAdmin) {
     .setTitle(sec.title)
     .setDescription(sec.description)
     .addFields(sec.fields)
-    .setFooter({ text: 'DapCode Assistant • Gunakan tombol di bawah untuk berpindah kategori' })
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
     .setTimestamp();
 }
 

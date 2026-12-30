@@ -115,10 +115,9 @@ function buildDonationEmbed(donation) {
   );
 
   return new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle('💚 New Donation — BagiBagi')
-    .setDescription(lines.join('\n'))
-    .setFooter({ text: 'BagiBagi • DapCode Assistant' })
+    .setColor('#FFC857')
+    .setDescription(`## Donasi Baru\n${lines.join('\n')}`)
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
     .setTimestamp(new Date(donation.createdAt));
 }
 
@@ -127,10 +126,9 @@ function buildDonationLeaderboardEmbed(guildId, limit = 10) {
 
   if (entries.length === 0) {
     return new EmbedBuilder()
-      .setColor('#22c55e')
-      .setTitle('🏆 Top Donators — DapCode')
-      .setDescription('Belum ada data donasi yang tercatat saat ini.\n\nSetiap donasi masuk dari **BagiBagi** akan otomatis muncul & diurutkan dari yang terbesar di sini!')
-      .setFooter({ text: 'Auto-update • DapCode Assistant' })
+      .setColor('#FFC857')
+      .setDescription('## Top Donatur\nBelum ada donatur saat ini. Kamu bisa jadi yang pertama mendukung DapCode.')
+      .setFooter({ text: 'DapCode • dapcode.pages.dev' })
       .setTimestamp();
   }
 
@@ -142,14 +140,13 @@ function buildDonationLeaderboardEmbed(guildId, limit = 10) {
   });
 
   return new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle('🏆 Top Donators — DapCode')
-    .setDescription(lines.join('\n'))
+    .setColor('#FFC857')
+    .setDescription(`## Top Donatur\n${lines.join('\n')}`)
     .addFields(
       { name: 'Total Donatur', value: `${totalDonors} orang`, inline: true },
       { name: 'Total Terkumpul', value: formatRupiah(grandTotal), inline: true }
     )
-    .setFooter({ text: 'Auto-update dari donasi terbesar • BagiBagi' })
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
     .setTimestamp();
 }
 

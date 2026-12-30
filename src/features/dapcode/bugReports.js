@@ -24,10 +24,10 @@ const { isStaffOrAdmin } = require('./help');
 const { ensureHelpAndStaffChannels } = require('./channels');
 
 const STATUS_STYLE = {
-  Open: { color: '#22c55e', icon: '🟢', label: 'Open' },
-  Investigating: { color: '#16a34a', icon: '🟡', label: 'Investigating' },
-  Fixed: { color: '#15803d', icon: '🟢', label: 'Fixed' },
-  Closed: { color: '#64748b', icon: '⚫', label: 'Closed' },
+  Open: { color: '#E5484D', icon: '🔴', label: 'Baru' },
+  Investigating: { color: '#FFC857', icon: '🟡', label: 'Dicek' },
+  Fixed: { color: '#23896F', icon: '🟢', label: 'Selesai' },
+  Closed: { color: '#64748b', icon: '⚫', label: 'Ditutup' },
 };
 
 function getStatusMeta(status) {
@@ -36,17 +36,17 @@ function getStatusMeta(status) {
 
 function buildBugPanelEmbed() {
   return new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle('Bug Report Center')
+    .setColor('#23896F')
     .setDescription(
       [
+        '## Lapor Bug',
         'Menemukan error atau kendala pada produk **DapCode**?',
         'Klik tombol di bawah untuk mengisi formulir — laporan akan tampil otomatis di channel ini.',
         '',
-        '🔴 Open  ·  🟡 Investigating  ·  🟢 Fixed  ·  ⚫ Closed',
+        '🔴 Baru  ·  🟡 Dicek  ·  🟢 Selesai  ·  ⚫ Ditutup',
       ].join('\n')
     )
-    .setFooter({ text: 'DapCode Assistant • Jangan sertakan password, token, atau data sensitif' });
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 }
 
 function buildBugPanelButtons() {
@@ -130,18 +130,17 @@ function buildPublicBugReportEmbed(report, product) {
 
   const embed = new EmbedBuilder()
     .setColor(meta.color)
-    .setTitle(`🐛 Bug Report #${report.id}`)
+    .setDescription(`## Bug Report #${report.id}\n**${report.title}**`)
     .addFields(
-      { name: '📦 Product', value: product ? product.name : report.productId, inline: true },
-      { name: '👤 Reported By', value: `<@${report.userId}>`, inline: true },
+      { name: '📦 Produk', value: product ? product.name : report.productId, inline: true },
+      { name: '👤 Pelapor', value: `<@${report.userId}>`, inline: true },
       { name: `${meta.icon} Status`, value: meta.label, inline: true },
-      { name: '📝 Bug Title', value: report.title },
-      { name: '📋 Description', value: report.description.slice(0, 1024) },
-      { name: '🔄 Steps to Reproduce', value: report.steps.slice(0, 1024) },
-      { name: '🎯 Expected Result', value: (report.expected || '—').slice(0, 512) },
-      { name: '🕒 Submitted', value: `<t:${ts}:F>` }
+      { name: '📋 Deskripsi', value: report.description.slice(0, 1024) },
+      { name: '🔄 Langkah Reproduksi', value: report.steps.slice(0, 1024) },
+      { name: '🎯 Hasil yang Diharapkan', value: (report.expected || '—').slice(0, 512) },
+      { name: '🕒 Dikirim', value: `<t:${ts}:F>` }
     )
-    .setFooter({ text: `DapCode Assistant • ${report.id}` })
+    .setFooter({ text: `DapCode • dapcode.pages.dev • ${report.id}` })
     .setTimestamp(new Date(report.updatedAt || report.createdAt));
 
   if (Array.isArray(report.attachments) && report.attachments.length > 0) {
@@ -196,18 +195,17 @@ function buildUserReportDetailEmbed(report, product) {
 
   return new EmbedBuilder()
     .setColor(meta.color)
-    .setTitle(`📋 Detail Laporan — ${report.id}`)
+    .setDescription(`## Detail Laporan — ${report.id}\n**${report.title}**`)
     .addFields(
-      { name: '📦 Product', value: product ? product.name : report.productId, inline: true },
+      { name: '📦 Produk', value: product ? product.name : report.productId, inline: true },
       { name: `${meta.icon} Status`, value: meta.label, inline: true },
-      { name: '📝 Bug Title', value: report.title },
-      { name: '📋 Description', value: report.description.slice(0, 1024) },
-      { name: '🔄 Steps to Reproduce', value: report.steps.slice(0, 1024) },
-      { name: '🎯 Expected Result', value: (report.expected || '—').slice(0, 512) },
-      { name: '🕒 Submitted', value: `<t:${createdTs}:F>`, inline: true },
+      { name: '📋 Deskripsi', value: report.description.slice(0, 1024) },
+      { name: '🔄 Langkah Reproduksi', value: report.steps.slice(0, 1024) },
+      { name: '🎯 Hasil yang Diharapkan', value: (report.expected || '—').slice(0, 512) },
+      { name: '🕒 Dikirim', value: `<t:${createdTs}:F>`, inline: true },
       { name: 'Diperbarui', value: `<t:${updatedTs}:R>`, inline: true }
     )
-    .setFooter({ text: `DapCode Assistant • ${report.id}` });
+    .setFooter({ text: `DapCode • dapcode.pages.dev • ${report.id}` });
 }
 
 async function openBugModalDirect(interaction) {
@@ -225,10 +223,9 @@ async function sendMyBugReports(interaction) {
   const reports = listUserBugReports(interaction.guildId, interaction.user.id);
   if (reports.length === 0) {
     const empty = new EmbedBuilder()
-      .setColor('#64748b')
-      .setTitle('📋 Laporan Bug Saya')
-      .setDescription('Kamu belum pernah mengirim laporan bug.\n\nKlik tombol di bawah untuk membuka formulir laporan bug.')
-      .setFooter({ text: 'DapCode Assistant' });
+      .setColor('#23896F')
+      .setDescription('## Laporan Bug Saya\nKamu belum pernah mengirim laporan bug.\n\nKlik tombol di bawah untuk membuka formulir laporan bug.')
+      .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
     return safeReply(interaction, {
       embeds: [empty],
@@ -246,10 +243,9 @@ async function sendMyBugReports(interaction) {
   });
 
   const embed = new EmbedBuilder()
-    .setColor('#38bdf8')
-    .setTitle(`📋 Laporan Bug Saya (${reports.length})`)
-    .setDescription(lines.join('\n\n').slice(0, 3900))
-    .setFooter({ text: 'Pilih laporan di bawah untuk melihat detail • DapCode Assistant' });
+    .setColor('#23896F')
+    .setDescription(`## Laporan Bug Saya (${reports.length})\n${lines.join('\n\n')}`.slice(0, 3900))
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   const select = new StringSelectMenuBuilder()
     .setCustomId(`bug_mine_view:${interaction.user.id}`)
@@ -477,19 +473,19 @@ async function handleBugReportModal(interaction) {
 
     // 3. Konfirmasi privat kepada pengguna
     const confirmEmbed = new EmbedBuilder()
-      .setColor('#22c55e')
-      .setTitle('✅ Laporan Bug Berhasil Dikirim')
+      .setColor('#23896F')
       .setDescription(
         [
+          '## Laporan Bug Terkirim',
           `**Report ID:** \`${report.id}\``,
-          `**Product:** ${product.name}`,
-          `**Status:** 🔴 Open`,
+          `**Produk:** ${product.name}`,
+          `**Status:** 🔴 Baru`,
           '',
           bugChannel ? `Laporan kamu sudah tampil otomatis di <#${bugChannel.id}>.` : 'Laporan kamu sudah tersimpan.',
           `*Ingin menambah screenshot? Gunakan \`/bugreport attach report_id:${report.id} screenshot:[file]\`.*`,
         ].join('\n')
       )
-      .setFooter({ text: `DapCode Assistant • ${report.id}` });
+      .setFooter({ text: `DapCode • dapcode.pages.dev • ${report.id}` });
 
     await safeReply(interaction, {
       embeds: [confirmEmbed],
@@ -532,13 +528,13 @@ async function handleBugReportButtons(interaction) {
     const meta = getStatusMeta(report.status);
     const detailEmbed = new EmbedBuilder()
       .setColor(meta.color)
-      .setTitle(`🔍 Riwayat Status — ${report.id}`)
+      .setDescription(`## Riwayat Status — ${report.id}`)
       .addFields(
         { name: 'Pelapor', value: `${report.username} (\`${report.userId}\`)`, inline: true },
         { name: 'Status Saat Ini', value: `${meta.icon} ${meta.label}`, inline: true },
         { name: 'Riwayat Status', value: historyLines.join('\n') || '—' }
       )
-      .setFooter({ text: 'DapCode Assistant • Staff View' });
+      .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
     await safeReply(interaction, { embeds: [detailEmbed], ephemeral: true });
     return true;

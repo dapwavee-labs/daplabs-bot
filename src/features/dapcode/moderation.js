@@ -14,8 +14,9 @@ const LINK_REGEX = /https?:\/\/[^\s]+/i;
 
 async function logToModLogs(guild, embed) {
   const settings = getGuildSettings(guild.id);
-  if (!settings.modLogChannelId || settings.modLogEnabled === false) return;
-  const ch = await guild.channels.fetch(settings.modLogChannelId).catch(() => null);
+  const targetId = settings.staffChannelId || settings.modLogChannelId;
+  if (!targetId) return;
+  const ch = await guild.channels.fetch(targetId).catch(() => null);
   if (ch?.isTextBased()) await ch.send({ embeds: [embed] }).catch(() => {});
 }
 
@@ -67,9 +68,9 @@ async function handleWarn(interaction) {
   });
 
   const embed = new EmbedBuilder()
-    .setColor('#f59e0b')
+    .setColor('#E5484D')
     .setAuthor({ name: target.tag, iconURL: target.displayAvatarURL({ size: 128 }) })
-    .setTitle(`⚠️ Member Diberi Peringatan (${warn.id})`)
+    .setDescription(`## Member Diberi Peringatan (${warn.id})`)
     .setThumbnail(target.displayAvatarURL({ size: 256 }))
     .addFields(
       { name: 'Member', value: `<@${target.id}>`, inline: true },
@@ -77,6 +78,7 @@ async function handleWarn(interaction) {
       { name: 'Total Warning', value: `${total}x`, inline: true },
       { name: 'Alasan', value: reason }
     )
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
     .setTimestamp();
 
   await logToModLogs(interaction.guild, embed);
@@ -104,10 +106,10 @@ async function handleWarnings(interaction) {
   });
 
   const embed = new EmbedBuilder()
-    .setColor('#f59e0b')
+    .setColor('#E5484D')
     .setAuthor({ name: target.tag, iconURL: target.displayAvatarURL({ size: 128 }) })
-    .setTitle(`📋 Daftar Warning (${list.length})`)
-    .setDescription(lines.join('\n'))
+    .setDescription(`## Daftar Warning (${list.length})\n${lines.join('\n')}`)
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
     .setTimestamp();
 
   await safeReply(interaction, { embeds: [embed], ephemeral: true });
@@ -182,14 +184,14 @@ async function handleSetupAutoMod(interaction) {
 
   const updated = updateGuildSettings(interaction.guildId, patch);
   const embed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle('🛡️ Pengaturan Auto-Mod Disimpan')
+    .setColor('#23896F')
+    .setDescription('## Pengaturan Auto-Mod')
     .addFields(
       { name: 'Anti-Invite Discord', value: updated.automodAntiInvite ? 'Aktif' : 'Nonaktif', inline: true },
       { name: 'Anti-Link Umum', value: updated.automodAntiLink ? 'Aktif' : 'Nonaktif', inline: true },
       { name: 'Anti-Spam Mention (5+)', value: updated.automodAntiMention ? 'Aktif' : 'Nonaktif', inline: true }
     )
-    .setFooter({ text: 'Admin & staf otomatis dikecualikan dari Auto-Mod.' });
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   await safeReply(interaction, { embeds: [embed], ephemeral: true });
 }
@@ -205,17 +207,18 @@ async function handleSetupHoneypot(interaction) {
 
   if (enabled) {
     const warnEmbed = new EmbedBuilder()
-      .setColor('#22c55e')
-      .setTitle('⛔ JANGAN KIRIM PESAN DI SINI')
+      .setColor('#E5484D')
       .setDescription(
         [
+          '## Jangan Kirim Pesan di Sini',
           'Channel ini adalah **jebakan anti-spam (honeypot)**.',
           '',
           'Akun yang mengirim pesan di sini dianggap bot spam atau akun yang dibajak, lalu **otomatis di-ban dari server** dan **seluruh pesannya dihapus**.',
           '',
           'Jika akunmu terkena karena dibajak, segera ganti kata sandi & aktifkan 2FA sebelum menghubungi staf **DapCode**.',
         ].join('\n')
-      );
+      )
+      .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
     let existingMsg = null;
     if (current.honeypotChannelId === channel.id && current.honeypotMessageId) {
@@ -295,9 +298,9 @@ function registerModerationListeners(client) {
       });
 
       const logEmbed = new EmbedBuilder()
-        .setColor('#22c55e')
+        .setColor('#E5484D')
         .setAuthor({ name: message.author.tag, iconURL: pfp })
-        .setTitle('🚨 Anti-Scam Honeypot Terpicu — Auto-Ban')
+        .setDescription('## Anti-Scam Honeypot — Auto-Ban')
         .setThumbnail(pfp)
         .addFields(
           { name: 'Pelaku', value: `<@${message.author.id}> (\`${message.author.id}\`)`, inline: true },
@@ -305,7 +308,7 @@ function registerModerationListeners(client) {
           { name: 'Tindakan', value: banStatus, inline: false },
           { name: 'Isi Pesan', value: contentPreview, inline: false }
         )
-        .setFooter({ text: 'DapCode Assistant • Anti-Scam Protection' })
+        .setFooter({ text: 'DapCode • dapcode.pages.dev' })
         .setTimestamp();
 
       await logToModLogs(message.guild, logEmbed);
@@ -331,15 +334,16 @@ function registerModerationListeners(client) {
 
       const pfp = message.author.displayAvatarURL({ extension: 'png', size: 256 });
       const logEmbed = new EmbedBuilder()
-        .setColor('#f59e0b')
+        .setColor('#FFC857')
         .setAuthor({ name: message.author.tag, iconURL: pfp })
-        .setTitle('🛡️ Auto-Mod Menghapus Pesan')
+        .setDescription('## Auto-Mod Menghapus Pesan')
         .setThumbnail(pfp)
         .addFields(
           { name: 'Member', value: `<@${message.author.id}>`, inline: true },
           { name: 'Channel', value: `<#${message.channelId}>`, inline: true },
           { name: 'Pelanggaran', value: violation }
         )
+        .setFooter({ text: 'DapCode • dapcode.pages.dev' })
         .setTimestamp();
       await logToModLogs(message.guild, logEmbed);
     }

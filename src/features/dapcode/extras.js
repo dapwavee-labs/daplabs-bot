@@ -33,35 +33,35 @@ const FAQ_ITEMS = [
     label: 'Cara Membeli Produk DapCode',
     desc: 'Langkah pembelian resmi source code DapCode',
     answer:
-      '1. Lihat daftar produk lewat `/products` atau `/product`.\n2. Klik tombol **Buy Now** untuk menuju halaman resmi **BeliSC**.\n3. Selesaikan pembayaran dan simpan **Nomor Pesanan (Order ID)** kamu.',
+      '• Lihat katalog produk di **https://dapcode.pages.dev**.\n• Klik tombol beli untuk menuju halaman resmi **Lynk.id**.\n• Selesaikan pembayaran dan simpan email pembelian kamu.',
   },
   {
     id: 'cara_verifikasi',
     label: 'Cara Verifikasi Pembelian',
     desc: 'Membuka role & akses channel produk',
     answer:
-      '1. Jalankan command `/verify` di server ini.\n2. Pilih produk yang sudah dibeli, lalu masukkan **Order ID BeliSC**.\n3. Tim staf akan memeriksa transaksi di dashboard BeliSC dan otomatis memberikan role produk setelah disetujui.',
+      '• Klik tombol verifikasi atau gunakan email yang terdaftar saat membeli di **Lynk.id**.\n• Sistem akan mencocokkan data transaksi dan otomatis memberikan role pembeli.',
   },
   {
     id: 'download_update',
     label: 'Cara Download & Cek Update',
     desc: 'Akses file terbaru & changelog produk',
     answer:
-      '• Unduh file source code resmi langsung dari dashboard **BeliSC** kamu (`/download`).\n• Pantau versi terbaru & riwayat perubahan lewat `/updates` dan `/changelog`.',
+      '• Unduh file ZIP source code resmi langsung dari link **Lynk.id** di email pembelian.\n• Pantau versi terbaru & catatan perubahan di channel **public-changelog**.',
   },
   {
     id: 'lisensi_refund',
     label: 'Ketentuan Lisensi & Refund',
     desc: 'Aturan penggunaan produk digital',
     answer:
-      '• Produk digital / source code bersifat **non-refundable** setelah file diunduh.\n• Dilarang keras menyebarluaskan atau menjual ulang source code tanpa izin resmi **DapCode / DapWave**.',
+      '• Produk digital / source code bersifat **non-refundable** setelah pembelian.\n• Boleh dipakai untuk usaha sendiri atau proyek klien, tapi dilarang dijual ulang atau dibagikan sebagai source code.',
   },
   {
     id: 'bantuan_teknis',
     label: 'Butuh Bantuan Teknis / Lapor Bug?',
     desc: 'Cara menghubungi staf atau melapor bug',
     answer:
-      '• Menemukan bug? Klik **🐛 Report a Bug** di channel `🐛〢bug-reports`.\n• Butuh bantuan instalasi/pertanyaan lain? Klik **🎫 Create Ticket** di `🎫〢open-ticket`.',
+      '• Menemukan bug? Klik tombol **Lapor bug** di channel bug-reports.\n• Butuh bantuan instalasi atau pertanyaan lain? Klik tombol **Buat tiket** di channel open-ticket.',
   },
 ];
 
@@ -70,12 +70,11 @@ async function handleFaqPanel(interaction) {
   const targetChannel = interaction.options.getChannel('channel') || interaction.channel;
 
   const embed = new EmbedBuilder()
-    .setColor('#38bdf8')
-    .setTitle('❓ Frequently Asked Questions')
+    .setColor('#23896F')
     .setDescription(
-      'Punya pertanyaan seputar produk, verifikasi, atau bantuan **DapCode**?\nPilih topik di bawah untuk melihat jawabannya secara instan.'
+      '## Tanya Jawab\nPunya pertanyaan seputar produk, verifikasi, atau bantuan **DapCode**?\nPilih topik di bawah untuk melihat jawabannya secara instan.'
     )
-    .setFooter({ text: 'DapCode Assistant • FAQ Center' });
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   const select = new StringSelectMenuBuilder()
     .setCustomId('faq_select')
@@ -110,10 +109,9 @@ async function handleFaqSelect(interaction) {
   if (!chosen) return true;
 
   const embed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle(`❓ ${chosen.label}`)
-    .setDescription(chosen.answer)
-    .setFooter({ text: 'DapCode Assistant • FAQ' });
+    .setColor('#23896F')
+    .setDescription(`## ${chosen.label}\n${chosen.answer}`)
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   await safeReply(interaction, { embeds: [embed], ephemeral: true });
   return true;
@@ -137,12 +135,11 @@ async function handleRolePanel(interaction) {
   ].filter(Boolean);
 
   const embed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle(title)
+    .setColor('#23896F')
     .setDescription(
-      `${desc}\n\n${roles.map((r) => `• <@&${r.id}>`).join('\n')}`
+      `## ${title.replace(/^🎭\s*/, '')}\n${desc}\n\n${roles.map((r) => `• <@&${r.id}>`).join('\n')}`
     )
-    .setFooter({ text: 'DapCode Assistant • Self-Role' });
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   const row = new ActionRowBuilder().addComponents(
     roles.map((r) =>
@@ -192,7 +189,7 @@ async function handleSelfRoleButton(interaction) {
 // ==========================================
 async function handleAnnounce(interaction) {
   const channel = interaction.options.getChannel('channel', true);
-  const color = interaction.options.getString('warna') || '#22c55e';
+  const color = interaction.options.getString('warna') || '#23896F';
 
   const modal = new ModalBuilder()
     .setCustomId(`ann_modal:${channel.id}:${color.replace('#', '')}`)
@@ -233,10 +230,10 @@ async function handleAnnounceModal(interaction) {
   if (!interaction.customId.startsWith('ann_modal:')) return false;
 
   const [, channelId, hexRaw] = interaction.customId.split(':');
-  const color = /^[0-9a-fA-F]{6}$/.test(hexRaw) ? `#${hexRaw}` : '#22c55e';
+  const color = /^[0-9a-fA-F]{6}$/.test(hexRaw) ? `#${hexRaw}` : '#23896F';
   const title = interaction.fields.getTextInputValue('ann_title').trim();
   const body = interaction.fields.getTextInputValue('ann_body').trim();
-  const footer = interaction.fields.getTextInputValue('ann_footer')?.trim() || 'DapCode Assistant • Announcement';
+  const footer = interaction.fields.getTextInputValue('ann_footer')?.trim() || 'DapCode • dapcode.pages.dev';
 
   const ch = await interaction.guild.channels.fetch(channelId).catch(() => null);
   if (!ch || !ch.isTextBased()) {
@@ -246,8 +243,7 @@ async function handleAnnounceModal(interaction) {
 
   const embed = new EmbedBuilder()
     .setColor(color)
-    .setTitle(`📢 ${title}`)
-    .setDescription(body)
+    .setDescription(`## ${title}\n${body}`)
     .setFooter({ text: footer })
     .setTimestamp();
 
@@ -544,13 +540,13 @@ async function handleSetupAutoRole(interaction) {
   });
 
   const embed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle('🎭 Auto-Role Member Baru Disimpan')
+    .setColor('#23896F')
+    .setDescription('## Auto-Role Member Baru')
     .addFields(
       { name: 'Role Otomatis', value: nextRoleId ? `<@&${nextRoleId}>` : 'Belum diatur', inline: true },
       { name: 'Status', value: nextEnabled ? 'Aktif' : 'Nonaktif', inline: true }
     )
-    .setFooter({ text: 'Setiap member baru yang bergabung akan otomatis mendapat role ini.' });
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   await safeReply(interaction, { embeds: [embed], ephemeral: true });
 }
@@ -626,8 +622,8 @@ async function handleSettings(interaction) {
   const fmtRole = (id) => (id ? `<@&${id}>` : 'Belum diatur');
 
   const embed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle('Pengaturan Server DapCode')
+    .setColor('#23896F')
+    .setDescription('## Pengaturan Server DapCode')
     .addFields(
       { name: 'Welcome', value: fmtCh(updated.welcomeChannelId), inline: true },
       { name: 'Rules', value: fmtCh(updated.rulesChannelId), inline: true },
@@ -640,6 +636,7 @@ async function handleSettings(interaction) {
       { name: 'Dont Chat', value: fmtCh(updated.honeypotChannelId), inline: true },
       { name: 'Bot Setup', value: fmtCh(updated.botSetupChannelId), inline: true },
       { name: 'Bug Reports', value: fmtCh(updated.bugPanelChannelId), inline: true },
+      { name: 'Reviews', value: fmtCh(updated.reviewsChannelId), inline: true },
       { name: 'Staff Channel', value: fmtCh(updated.staffChannelId), inline: true },
       { name: 'Role Member', value: fmtRole(updated.memberRoleId || updated.autoRoleId), inline: true },
       { name: 'Role Pembeli', value: fmtRole(updated.buyerRoleId || updated.customerRoleId), inline: true }
@@ -651,14 +648,14 @@ async function handleSettings(interaction) {
 
 async function handleProdukLink(interaction) {
   const embed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle('Katalog Produk DapCode')
-    .setDescription('Lihat semua source code website siap pakai dari **DapCode** di website resmi kami:\n\n🔗 **https://dapcode.pages.dev**')
-    .setFooter({ text: 'DapCode Assistant' });
+    .setColor('#23896F')
+    .setDescription('## Katalog Produk DapCode\nLihat semua source code website siap pakai dari **DapCode** di toko resmi kami.\n\n• **https://dapcode.pages.dev**')
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setLabel('Buka dapcode.pages.dev')
+      .setLabel('Buka Toko')
+      .setEmoji('🛍️')
       .setStyle(ButtonStyle.Link)
       .setURL('https://dapcode.pages.dev')
   );
@@ -798,15 +795,14 @@ async function handleSay(interaction) {
   const channel = interaction.options.getChannel('channel') || interaction.channel;
   const pesan = interaction.options.getString('pesan', true).trim();
   const judul = interaction.options.getString('judul')?.trim() || null;
-  const warnaRaw = interaction.options.getString('warna')?.trim() || '#22c55e';
-  const color = /^#[0-9a-fA-F]{6}$/.test(warnaRaw) ? warnaRaw : '#22c55e';
+  const warnaRaw = interaction.options.getString('warna')?.trim() || '#23896F';
+  const color = /^#[0-9a-fA-F]{6}$/.test(warnaRaw) ? warnaRaw : '#23896F';
 
   if (judul) {
     const embed = new EmbedBuilder()
       .setColor(color)
-      .setTitle(judul)
-      .setDescription(pesan)
-      .setFooter({ text: 'DapCode Assistant' })
+      .setDescription(`## ${judul}\n${pesan}`)
+      .setFooter({ text: 'DapCode • dapcode.pages.dev' })
       .setTimestamp();
     await channel.send({ embeds: [embed] });
   } else {

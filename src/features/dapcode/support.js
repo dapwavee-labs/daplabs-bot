@@ -98,9 +98,9 @@ async function openSupportCategoryMenu(interaction) {
     );
 
   const embed = new EmbedBuilder()
-    .setColor('#38bdf8')
-    .setTitle('🎫 Pilih Kategori Bantuan')
-    .setDescription('Pilih kategori bantuan di bawah ini untuk membuat tiket privat bersama staf.');
+    .setColor('#23896F')
+    .setDescription('## Pilih Kategori Bantuan\nPilih kategori bantuan di bawah ini untuk membuat tiket privat bersama staf.')
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   await safeReply(interaction, {
     embeds: [embed],
@@ -113,15 +113,15 @@ async function sendMyTickets(interaction) {
   const tickets = listUserTickets(interaction.guildId, interaction.user.id);
   if (tickets.length === 0) {
     const empty = new EmbedBuilder()
-      .setColor('#64748b')
-      .setTitle('📋 Tiket Saya')
-      .setDescription('Kamu belum pernah membuat tiket bantuan.\n\nKlik tombol di bawah jika membutuhkan bantuan tim DapCode.')
-      .setFooter({ text: 'DapCode Assistant' });
+      .setColor('#23896F')
+      .setDescription('## Tiket Saya\nKamu belum pernah membuat tiket bantuan.\n\nKlik tombol di bawah jika membutuhkan bantuan tim DapCode.')
+      .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId('sup_panel_create')
-        .setLabel('🎫 Create Ticket')
+        .setLabel('Buat tiket')
+        .setEmoji('🎫')
         .setStyle(ButtonStyle.Success)
     );
     return safeReply(interaction, { embeds: [empty], components: [row], ephemeral: true });
@@ -134,29 +134,28 @@ async function sendMyTickets(interaction) {
   });
 
   const embed = new EmbedBuilder()
-    .setColor('#38bdf8')
-    .setTitle(`📋 Tiket Saya (${tickets.length})`)
-    .setDescription(lines.join('\n\n').slice(0, 3900))
-    .setFooter({ text: 'Hanya menampilkan tiket milik kamu • DapCode Assistant' });
+    .setColor('#23896F')
+    .setDescription(`## Tiket Saya (${tickets.length})\n${lines.join('\n\n')}`.slice(0, 3900))
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   await safeReply(interaction, { embeds: [embed], ephemeral: true });
 }
 
 async function sendSupportGuide(interaction) {
   const embed = new EmbedBuilder()
-    .setColor('#38bdf8')
-    .setTitle('❓ Panduan Support DapCode')
+    .setColor('#23896F')
     .setDescription(
       [
-        '1. Klik tombol **🎫 Create Ticket** di channel `🎫〢open-ticket` atau jalankan `/support create`.',
+        '## Panduan Bantuan',
+        '1. Klik tombol **Buat tiket** di channel open-ticket.',
         '2. Pilih kategori bantuan yang sesuai.',
         '3. Jika memilih **Product Support**, pilih produk yang sudah kamu miliki.',
-        '4. Isi **Subject** dan **Description** dengan jelas.',
-        '5. Channel tiket privat akan dibuat otomatis (hanya kamu dan staf yang bisa melihatnya).',
-        '6. Setelah masalah selesai, klik **🔒 Close Ticket**.',
+        '4. Isi **Subject** dan **Deskripsi** dengan jelas.',
+        '5. Thread tiket privat akan dibuat otomatis (hanya kamu dan tim yang bisa melihatnya).',
+        '6. Setelah masalah selesai, klik **Tutup Tiket**.',
       ].join('\n')
     )
-    .setFooter({ text: 'DapCode Assistant • Jangan bagikan password, token, atau data sensitif' });
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' });
 
   await safeReply(interaction, { embeds: [embed], ephemeral: true });
 }
@@ -363,23 +362,24 @@ async function handleSupportModal(interaction) {
 
   const prod = productId ? findProduct(productId) : null;
   const ticketEmbed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle(`🎫 Ticket #${ticket.id}`)
-    .setDescription('⚠️ **Peringatan Keamanan:** Jangan pernah mengirim password, kode OTP, atau data kartu di dalam tiket ini.')
-    .addFields(
-      { name: 'Created By', value: `${interaction.user.username} (<@${interaction.user.id}>)`, inline: true },
-      { name: 'Category', value: category, inline: true },
-      { name: 'Status', value: '🟢 Open', inline: true },
-      ...(prod ? [{ name: 'Product', value: prod.name, inline: true }] : []),
-      { name: 'Subject', value: subject, inline: false },
-      { name: 'Description', value: description, inline: false }
+    .setColor('#23896F')
+    .setDescription(
+      `## Tiket #${ticket.id}\n⚠️ **Peringatan Keamanan:** Jangan pernah mengirim password, kode OTP, atau data kartu di dalam tiket ini.`
     )
-    .setFooter({ text: 'DapCode Assistant • Thread privat ini hanya terlihat oleh kamu & admin' })
+    .addFields(
+      { name: 'Pembuat', value: `<@${interaction.user.id}>`, inline: true },
+      { name: 'Kategori', value: category, inline: true },
+      { name: 'Status', value: '🟢 Open', inline: true },
+      ...(prod ? [{ name: 'Produk', value: prod.name, inline: false }] : []),
+      { name: 'Subjek', value: subject, inline: false },
+      { name: 'Deskripsi', value: description, inline: false }
+    )
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
     .setTimestamp();
 
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`tkt_claim:${ticket.id}`).setLabel('🙋 Claim Ticket').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId(`tkt_close:${ticket.id}`).setLabel('🔒 Tutup Tiket').setStyle(ButtonStyle.Secondary)
+    new ButtonBuilder().setCustomId(`tkt_claim:${ticket.id}`).setLabel('Klaim Tiket').setEmoji('🙋').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`tkt_close:${ticket.id}`).setLabel('Tutup Tiket').setEmoji('🔒').setStyle(ButtonStyle.Secondary)
   );
 
   await thread.send({
@@ -391,15 +391,15 @@ async function handleSupportModal(interaction) {
 
   // Log ke channel staf jika diatur
   const logEmbed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle(`🎫 Tiket Baru — ${ticket.id}`)
+    .setColor('#23896F')
+    .setDescription(`## Tiket Baru — ${ticket.id}`)
     .addFields(
       { name: 'Pembuat', value: `<@${interaction.user.id}>`, inline: true },
       { name: 'Kategori', value: category, inline: true },
       { name: 'Thread', value: `<#${thread.id}>`, inline: true },
-      { name: 'Subject', value: subject }
+      { name: 'Subjek', value: subject }
     )
-    .setFooter({ text: 'DapCode Assistant • Ticket Logs' })
+    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
     .setTimestamp();
   await logTicketEvent(interaction.guild, logEmbed);
 
@@ -512,13 +512,13 @@ async function handleDocumentation(interaction) {
   const owned = hasOwnership(interaction.guildId, interaction.user.id, product.id);
   if (product.docsRestricted && !owned && !isStaffOrAdmin(interaction.member)) {
     const locked = new EmbedBuilder()
-      .setColor('#f59e0b')
-      .setTitle(`Dokumentasi Terbatas — ${product.name}`)
+      .setColor('#F07A24')
       .setDescription(
-        `Dokumentasi lengkap **${product.name}** khusus untuk pembeli terverifikasi.\n\nSudah membeli di BeliSC? Jalankan \`/verify\` untuk membuka akses.`
-      );
+        `## Dokumentasi Terbatas\nDokumentasi lengkap **${product.name}** khusus untuk pembeli terverifikasi.\n\nSudah membeli di **Lynk.id**? Verifikasi email pembelianmu terlebih dahulu.`
+      )
+      .setFooter({ text: 'DapCode • dapcode.pages.dev' });
     const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setLabel('Beli di BeliSC').setStyle(ButtonStyle.Link).setURL(product.marketplaceUrl || 'https://belisc.com')
+      new ButtonBuilder().setLabel('Beli di Lynk').setEmoji('🛒').setStyle(ButtonStyle.Link).setURL(product.marketplaceUrl || 'https://lynk.id/dapwave')
     );
     return safeReply(interaction, { embeds: [locked], components: [row], ephemeral: true });
   }
