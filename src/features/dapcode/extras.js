@@ -591,6 +591,9 @@ async function handleSettings(interaction) {
     ['dont_chat', 'honeypotChannelId'],
     ['bot_setup', 'botSetupChannelId'],
     ['bug_reports', 'bugPanelChannelId'],
+    ['reviews', 'reviewsChannelId'],
+    ['leaderboard', 'donationLeaderboardChannelId'],
+    ['product_showcase', 'productShowcaseChannelId'],
     ['staff_channel', 'staffChannelId'],
   ];
 
