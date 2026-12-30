@@ -441,12 +441,76 @@ function resolveTargetKeys(target) {
   return PANEL_BUILDERS[target] ? [target] : [];
 }
 
+async function sendDensityTestVariants(interaction) {
+  await interaction.deferReply({ ephemeral: true });
+  const settings = getGuildSettings(interaction.guildId);
+  const botSetupId = settings.botSetupChannelId || interaction.channelId;
+  const ch = await interaction.guild.channels.fetch(botSetupId).catch(() => interaction.channel);
+  const dontChatRef = chMention(settings.honeypotChannelId, 'dont-chat');
+
+  const isi = [
+    '1. Saling sopan. Tanpa SARA, hinaan, dan konten dewasa.',
+    '2. Jangan spam atau promosi tanpa izin admin.',
+    '3. ZIP yang dibeli boleh dipakai untuk usaha sendiri atau proyek klien, tapi tidak boleh dijual ulang atau dibagikan sebagai source code.',
+    '4. Jangan kirim password, kode OTP, token, atau data kartu ke siapa pun, termasuk admin.',
+    '5. Beli hanya lewat dapcode.pages.dev atau lynk.id/dapwave.',
+    `6. Jangan menulis apa pun di ${dontChatRef}. Akunmu akan otomatis di-ban.`,
+    'Melanggar bisa kena peringatan, timeout, atau ban.',
+  ].join('\n');
+
+  const variants = [
+    { label: 'Versi A', description: `# Aturan Main\n-# Berlaku untuk semua member\n${isi}` },
+    { label: 'Versi B', description: `## Aturan Main\n-# Berlaku untuk semua member\n${isi}` },
+    { label: 'Versi C', description: `**Aturan Main**\n-# Berlaku untuk semua member\n${isi}` },
+  ];
+
+  const bannerPath = resolveAssetFile('rules.png', true);
+  const sentIds = [];
+
+  for (const v of variants) {
+    // Log JSON.stringify sebelum mengirim untuk memastikan hanya satu \n di antara judul, subjudul, dan isi
+    console.log(`[DensityTest] ${v.label}:`, JSON.stringify(v.description));
+
+    const embed = new EmbedBuilder()
+      .setColor(DAPWAVE_COLOR)
+      .setDescription(v.description)
+      .setFooter({ text: FOOTER_TEXT });
+
+    const files = [];
+    if (bannerPath) {
+      files.push(new AttachmentBuilder(bannerPath, { name: 'banner.png', description: 'Banner Peraturan DapCode' }));
+      embed.setImage('attachment://banner.png');
+    }
+
+    const msg = await ch.send({
+      content: v.label,
+      embeds: [embed],
+      files,
+    });
+    sentIds.push(msg.id);
+  }
+
+  updateGuildSettings(interaction.guildId, {
+    densityTestChannelId: ch.id,
+    densityTestMessageIds: sentIds,
+  });
+
+  await safeReply(interaction, {
+    content: `Ketiga contoh (**Versi A**, **Versi B**, **Versi C**) berhasil dikirim ke <#${ch.id}> dan isi description sudah dicetak ke log Console! Pilih versi yang paling pas, nanti saya terapkan ke semua panel 02–17 & hapus ketiga contoh ini.`,
+    ephemeral: true,
+  });
+}
+
 async function handleSetupPanels(interaction) {
   if (!isStaffOrAdmin(interaction.member)) {
     return safeReply(interaction, { content: 'Perintah `/setup-panels` khusus untuk admin.', ephemeral: true });
   }
 
   const target = interaction.options.getString('target', true);
+  if (target === 'density_abc') {
+    return sendDensityTestVariants(interaction);
+  }
+
   const keys = resolveTargetKeys(target);
   const settings = getGuildSettings(interaction.guildId);
   const firstBuilt = PANEL_BUILDERS[keys[0]].build(settings, interaction.guildId);
