@@ -16,6 +16,7 @@ const {
 } = require('../../dapcodeStore');
 const { safeReply } = require('../../utils/rateLimiter');
 const { isStaffOrAdmin } = require('./help');
+const { pictureAttachment } = require('../pictures');
 
 const ROOT_DIR = path.join(__dirname, '..', '..', '..');
 const FOOTER_TEXT = 'DapCode • dapcode.pages.dev';
@@ -399,7 +400,7 @@ const PANEL_BUILDERS = {
   rules: { label: '02-rules', channelKey: 'rulesChannelId', msgKey: 'rulesPanelMessageId', build: (s) => buildRulesPanel(s) },
   announcements: { label: '03-announcements', channelKey: 'announcementsChannelId', msgKey: 'announcementsPanelMessageId', build: () => buildAnnouncementsPanel() },
   'get-roles': { label: '04-get-roles', channelKey: 'getRolesChannelId', msgKey: 'getRolesPanelMessageId', build: (s) => buildGetRolesPanel(s) },
-  leaderboard: { label: '05-leaderboard', channelKey: 'donationLeaderboardChannelId', msgKey: 'donationLeaderboardMessageId', build: (s, gid) => buildLeaderboardPanel(s, gid) },
+  leaderboard: { dynamic: true, label: '05-leaderboard', channelKey: 'donationLeaderboardChannelId', msgKey: 'donationLeaderboardMessageId', build: (s, gid) => buildLeaderboardPanel(s, gid) },
   'product-showcase': { label: '06-product-showcase', channelKey: 'productShowcaseChannelId', msgKey: 'productShowcaseMessageId', build: () => buildProductShowcasePanel() },
   'new-releases': { label: '07-new-releases', channelKey: 'newReleasesChannelId', msgKey: 'newReleasesPanelMessageId', build: (s) => buildNewReleasesPanel(s) },
   'public-changelog': { label: '08-public-changelog', channelKey: 'changelogChannelId', msgKey: 'changelogPanelMessageId', build: () => buildPublicChangelogPanel() },
@@ -414,12 +415,37 @@ const PANEL_BUILDERS = {
   'dont-chat': { label: '17-dont-chat', channelKey: 'honeypotChannelId', msgKey: 'honeypotMessageId', build: () => buildDontChatPanel() },
 };
 
+// Isi panel yang diubah dari dashboard (settings.panels) menggantikan isi bawaannya.
+function buildPanel(panelKey, guildId) {
+  const settings = getGuildSettings(guildId);
+  const built = PANEL_BUILDERS[panelKey].build(settings, guildId);
+  const own = settings.panels?.[panelKey];
+  if (!own) return built;
+
+  const embed = built.embeds[0];
+  const [, title, body] = splitPanel(embed);
+  embed.setColor(own.color).setDescription(`## ${own.title || title}\n${PANEL_BUILDERS[panelKey].dynamic ? body : own.body}`);
+  if (own.picture === null) return built; // banner bawaan
+  const picture = pictureAttachment(guildId, own.picture);
+  embed.setImage(picture ? `attachment://${picture.name}` : null);
+  return { ...built, files: picture ? [picture] : [] };
+}
+
+const splitPanel = (embed) => /^## (.*)\n([\s\S]*)$/.exec(embed.data.description) || ['', '', embed.data.description];
+
+async function refreshPanel(guild, panelKey, message) {
+  const built = buildPanel(panelKey, guild.id);
+  return message
+    .edit({ embeds: built.embeds, components: built.components, files: built.files, attachments: [] })
+    .then(() => true, () => false);
+}
+
 async function upsertPanelToChannel(guild, guildId, panelKey, targetChannel, saveMessageId = true) {
   const def = PANEL_BUILDERS[panelKey];
   if (!def) return { ok: false, error: 'Panel tidak dikenal.' };
 
   const settings = getGuildSettings(guildId);
-  const built = def.build(settings, guildId);
+  const built = buildPanel(panelKey, guildId);
 
   if (saveMessageId && settings[def.msgKey]) {
     const existing = await targetChannel.messages.fetch(settings[def.msgKey]).catch(() => null);
@@ -462,7 +488,7 @@ async function handleSetupPanels(interaction) {
   const target = interaction.options.getString('target', true);
   const keys = resolveTargetKeys(target);
   const settings = getGuildSettings(interaction.guildId);
-  const firstBuilt = PANEL_BUILDERS[keys[0]].build(settings, interaction.guildId);
+  const firstBuilt = buildPanel(keys[0], interaction.guildId);
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -556,6 +582,10 @@ module.exports = {
   DAPWAVE_COLOR,
   FOOTER_TEXT,
   PANEL_BUILDERS,
+  buildPanel,
+  splitPanel,
+  refreshPanel,
+  upsertPanelToChannel,
   handleSetupPanels,
   handlePanelButtons,
 };

@@ -407,6 +407,21 @@ async function handleSupportModal(interaction) {
   return true;
 }
 
+async function closeTicket(guild, ticket, actorId, byText = `<@${actorId}>`) {
+  updateTicket(ticket.id, { status: 'Closed', closedAt: new Date().toISOString(), closedBy: actorId });
+  addAuditLog({ guildId: guild.id, action: 'TICKET_CLOSE', actorId, targetId: ticket.id });
+
+  const channel = await guild.channels.fetch(ticket.channelId).catch(() => null);
+  if (!channel) return;
+  await channel.send({ content: `🔒 Tiket \`${ticket.id}\` ditutup oleh ${byText}.`, allowedMentions: { parse: [] } }).catch(() => {});
+  if (channel.isThread?.()) {
+    await channel.setLocked(true, `Tiket ${ticket.id} ditutup`).catch(() => {});
+    await channel.setArchived(true, `Tiket ${ticket.id} ditutup`).catch(() => {});
+  } else {
+    await channel.permissionOverwrites.edit(ticket.userId, { SendMessages: false }).catch(() => {});
+  }
+}
+
 async function handleSupportButtons(interaction) {
   const id = interaction.customId;
 
@@ -483,18 +498,8 @@ async function handleSupportButtons(interaction) {
       await safeReply(interaction, { content: 'Kamu tidak berwenang menutup tiket ini.', ephemeral: true });
       return true;
     }
-    updateTicket(ticket.id, { status: 'Closed', closedAt: new Date().toISOString(), closedBy: interaction.user.id });
-    addAuditLog({ guildId: interaction.guildId, action: 'TICKET_CLOSE', actorId: interaction.user.id, targetId: ticket.id });
-
     await interaction.update({ content: `Tiket \`${ticket.id}\` berhasil ditutup & diarsipkan.`, components: [] });
-    await interaction.channel.send(`🔒 Tiket \`${ticket.id}\` ditutup oleh <@${interaction.user.id}>.`).catch(() => {});
-
-    if (interaction.channel.isThread?.()) {
-      await interaction.channel.setLocked(true, `Tiket ${ticket.id} ditutup`).catch(() => {});
-      await interaction.channel.setArchived(true, `Tiket ${ticket.id} ditutup`).catch(() => {});
-    } else {
-      await interaction.channel.permissionOverwrites.edit(ticket.userId, { SendMessages: false }).catch(() => {});
-    }
+    await closeTicket(interaction.guild, ticket, interaction.user.id);
     return true;
   }
 
@@ -577,6 +582,7 @@ async function handleDownload(interaction) {
 }
 
 module.exports = {
+  closeTicket,
   handleSupportCommand,
   handleSupportSelect,
   handleSupportModal,

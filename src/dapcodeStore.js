@@ -539,6 +539,24 @@ function toggleSuggestionUpvote(suggestionId, userId) {
   return { alreadyVoted: false, suggestion: db.suggestions[idx] };
 }
 
+const SUGGESTION_KEEP = 300;
+
+function updateSuggestion(id, patch) {
+  const db = loadDb();
+  const idx = db.suggestions.findIndex((s) => s.id === id);
+  if (idx === -1) return null;
+  db.suggestions[idx] = { ...db.suggestions[idx], ...patch };
+  db.suggestions = db.suggestions.slice(-SUGGESTION_KEEP);
+  saveDb(db);
+  return { ...db.suggestions.find((s) => s.id === id) };
+}
+
+const listSuggestions = (guildId) => loadDb().suggestions.filter((s) => s.guildId === guildId).reverse();
+const listBugReports = (guildId) => loadDb().bugReports.filter((b) => b.guildId === guildId).reverse();
+const listWarnings = (guildId) => loadDb().warnings.filter((w) => w.guildId === guildId).reverse();
+const listAuditLogs = (guildId, prefixes) =>
+  loadDb().auditLogs.filter((a) => a.guildId === guildId && prefixes.some((p) => a.action.startsWith(p))).reverse();
+
 function createFeedback({ guildId, userId, productId, rating, feedback, featureRequest = null }) {
   const db = loadDb();
   const record = {
@@ -771,7 +789,7 @@ function getSticky(channelId) {
   return db.stickies[channelId] || null;
 }
 
-function recordLynkOrder({ email, productId = null, productName = '', customerName = '', amount = 0, status = 'SUCCESS' }) {
+function recordLynkOrder({ email, productId = null, productName = '', customerName = '', amount = 0, status = 'SUCCESS', refId = null }) {
   const db = loadDb();
   const record = {
     id: generateId('LYNK'),
@@ -781,6 +799,7 @@ function recordLynkOrder({ email, productId = null, productName = '', customerNa
     customerName: String(customerName || 'Customer').trim(),
     amount: Number(amount) || 0,
     status: String(status || 'SUCCESS').toUpperCase(),
+    refId,
     createdAt: new Date().toISOString(),
   };
   db.lynkOrders.push(record);
@@ -875,6 +894,11 @@ module.exports = {
   updateBugReport,
   createSuggestion,
   toggleSuggestionUpvote,
+  updateSuggestion,
+  listSuggestions,
+  listBugReports,
+  listWarnings,
+  listAuditLogs,
   createFeedback,
   recordDonation,
   getDonationLeaderboard,

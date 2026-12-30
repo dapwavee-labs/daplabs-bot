@@ -1,5 +1,6 @@
 const path = require('path');
 const express = require('express');
+const { requireKey } = require('./webhookAuth');
 
 const DASHBOARD_PAGE = path.join(__dirname, '..', 'dashboard', 'index.html');
 
@@ -45,102 +46,29 @@ function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, 
     res.status(200).send('OK');
   });
 
-  // Webhook endpoint untuk menerima notifikasi donasi dari BagiBagi (dan alias /webhook/tako)
-  const handleDonationWebhook = async (req, res) => {
-    const expectedSecret = process.env.BAGIBAGI_WEBHOOK_SECRET || process.env.TAKO_WEBHOOK_SECRET;
-    const providedSecret =
-      req.headers['x-bagibagi-secret'] ||
-      req.headers['x-tako-secret'] ||
-      req.headers['x-webhook-secret'] ||
-      req.query.secret;
-
-    if (expectedSecret && providedSecret && providedSecret !== expectedSecret) {
-      return res.status(401).json({ ok: false, error: 'Unauthorized: invalid donation webhook secret' });
-    }
-
-    const payload = req.body;
-    if (!payload || typeof payload !== 'object') {
-      return res.status(400).json({ ok: false, error: 'Invalid JSON payload' });
-    }
-
+  // Semua webhook wajib lolos requireKey dulu (src/webhookAuth.js).
+  const webhook = (label, handler) => async (req, res) => {
+    if (!req.body || typeof req.body !== 'object') return res.status(400).json({ ok: false, error: 'Isi kiriman bukan JSON' });
     try {
-      const result = onTakoDonation ? await onTakoDonation(payload) : { delivered: 0 };
+      const result = handler ? await handler(req.body) : { delivered: 0 };
       return res.json({ ok: true, delivered: result.delivered });
     } catch (err) {
-      console.error('[Webhook BagiBagi] Error:', err);
-      return res.status(500).json({ ok: false, error: 'Internal error processing donation' });
+      console.error(`[Webhook ${label}] Error:`, err);
+      return res.status(500).json({ ok: false, error: 'Gagal diproses' });
     }
   };
 
-  app.post('/webhook/bagibagi', handleDonationWebhook);
-  app.post('/webhook/tako', handleDonationWebhook);
-
-  // Webhook endpoint untuk menerima notifikasi order dari Lynk.id
-  // POST /webhook/lynk
-  app.post('/webhook/lynk', async (req, res) => {
-    const expectedSecret = process.env.LYNK_MERCHANT_KEY;
-    const providedSecret =
-      req.headers['x-lynk-secret'] ||
-      req.headers['x-merchant-key'] ||
-      req.query.secret;
-
-    if (expectedSecret && providedSecret && providedSecret !== expectedSecret) {
-      return res.status(401).json({ ok: false, error: 'Unauthorized: invalid lynk secret' });
-    }
-
-    const payload = req.body;
-    if (!payload || typeof payload !== 'object') {
-      return res.status(400).json({ ok: false, error: 'Invalid JSON payload' });
-    }
-
-    try {
-      const result = onLynkOrder ? await onLynkOrder(payload) : { delivered: 0 };
-      return res.json({ ok: true, delivered: result.delivered });
-    } catch (err) {
-      console.error('[Webhook Lynk] Error:', err);
-      return res.status(500).json({ ok: false, error: 'Internal error processing lynk order' });
-    }
-  });
+  app.post('/webhook/bagibagi', requireKey('bagibagi'), webhook('BagiBagi', (body) => onTakoDonation?.(body, 'BagiBagi') ?? { delivered: 0 }));
+  app.post('/webhook/tako', requireKey('tako'), webhook('Tako', (body) => onTakoDonation?.(body, 'Tako.id') ?? { delivered: 0 }));
+  app.post('/webhook/lynk', requireKey('lynk'), webhook('Lynk', onLynkOrder));
+  app.post('/webhook/vouch', requireKey('website'), webhook('Vouch', onWebsiteVouch));
+  app.post('/webhook/website', requireKey('website'), webhook('Website', onWebsiteNotification));
 
   // 2-Way Vouch API: Website ambil daftar ulasan dari Discord
   // GET /api/vouches?product=restoflow
   app.get('/api/vouches', (req, res) => {
     const data = getPublicVouches ? getPublicVouches(req.query.product || null) : { stats: { count: 0, avg: 0 }, vouches: [] };
     res.json({ ok: true, ...data });
-  });
-
-  // 2-Way Vouch Webhook: Website kirim ulasan baru -> tampil otomatis di #testimoni Discord
-  // POST /webhook/vouch
-  app.post('/webhook/vouch', async (req, res) => {
-    const expectedKey = process.env.WEBSITE_API_KEY;
-    const providedKey = req.headers['x-api-key'] || req.query.secret;
-    if (expectedKey && providedKey !== expectedKey) {
-      return res.status(401).json({ ok: false, error: 'Unauthorized: invalid api key' });
-    }
-    try {
-      const result = onWebsiteVouch ? await onWebsiteVouch(req.body || {}) : { delivered: 0 };
-      return res.json({ ok: true, delivered: result.delivered });
-    } catch (err) {
-      console.error('[Webhook Vouch] Error:', err);
-      return res.status(500).json({ ok: false, error: 'Internal error processing vouch' });
-    }
-  });
-
-  // General Website Admin Panel Notification Webhook
-  // POST /webhook/website
-  app.post('/webhook/website', async (req, res) => {
-    const expectedKey = process.env.WEBSITE_API_KEY;
-    const providedKey = req.headers['x-api-key'] || req.query.secret;
-    if (expectedKey && providedKey !== expectedKey) {
-      return res.status(401).json({ ok: false, error: 'Unauthorized: invalid api key' });
-    }
-    try {
-      const result = onWebsiteNotification ? await onWebsiteNotification(req.body || {}) : { delivered: 0 };
-      return res.json({ ok: true, delivered: result.delivered });
-    } catch (err) {
-      console.error('[Webhook Website] Error:', err);
-      return res.status(500).json({ ok: false, error: 'Internal error processing website notification' });
-    }
   });
 
   // Wispbyte memberi port lewat SERVER_PORT, dipakai kalau PORT kosong atau salah.

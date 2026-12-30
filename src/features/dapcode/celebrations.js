@@ -9,6 +9,8 @@ const {
 } = require('../../dapcodeStore');
 const { getGreeting } = require('../greetings');
 const { sendGreeting } = require('../welcomeCard');
+const { buildDonationMessage } = require('./donationCard');
+const { refreshPanel } = require('./panels');
 const { safeReply } = require('../../utils/rateLimiter');
 
 // === 1. SERVER BOOST CARD ===
@@ -59,7 +61,9 @@ async function handleTestBoost(interaction) {
 }
 
 // === 2. BAGIBAGI DONATION CARD ===
-function normalizeBagiBagiDonation(raw) {
+function normalizeBagiBagiDonation(payload) {
+  // Tako membungkus datanya di dalam "data".
+  const raw = payload.data && typeof payload.data === 'object' ? { ...payload, ...payload.data } : payload;
   const donator = String(
     raw.name || raw.donator_name || raw.donator || raw.supporter || raw.gifter_name || raw.username || 'Seseorang'
   ).trim();
@@ -72,27 +76,6 @@ function normalizeBagiBagiDonation(raw) {
   const createdAt = raw.created_at || raw.timestamp || new Date().toISOString();
 
   return { donator, numericAmount: Number.isFinite(numericAmount) ? numericAmount : 0, amountText, message, createdAt };
-}
-
-function buildDonationEmbed(donation) {
-  const lines = [
-    `💚 **${donation.donator}** baru saja berdonasi **${donation.amountText}** via **BagiBagi**!`,
-  ];
-
-  if (donation.message) {
-    lines.push(`> *"${donation.message.slice(0, 300)}"*`);
-  }
-
-  lines.push(
-    '',
-    'Terima kasih banyak atas dukungannya! Dukunganmu sangat berarti untuk perkembangan komunitas & produk **DapCode**. 🙏✨'
-  );
-
-  return new EmbedBuilder()
-    .setColor('#FFC857')
-    .setDescription(`## Donasi Baru\n${lines.join('\n')}`)
-    .setFooter({ text: 'DapCode • dapcode.pages.dev' })
-    .setTimestamp(new Date(donation.createdAt));
 }
 
 function buildDonationLeaderboardEmbed(guildId, limit = 10) {
@@ -134,11 +117,10 @@ async function refreshDonationLeaderboardPanel(client, guildId) {
   const msg = await ch.messages.fetch(settings.donationLeaderboardMessageId).catch(() => null);
   if (!msg) return false;
 
-  await msg.edit({ embeds: [buildDonationLeaderboardEmbed(guildId, 10)] }).catch(() => {});
-  return true;
+  return refreshPanel(ch.guild, 'leaderboard', msg);
 }
 
-async function broadcastTakoDonation(client, rawPayload) {
+async function broadcastTakoDonation(client, rawPayload, source = 'BagiBagi') {
   const donation = normalizeBagiBagiDonation(rawPayload);
   const db = loadDb();
   let delivered = 0;
@@ -149,14 +131,14 @@ async function broadcastTakoDonation(client, rawPayload) {
     const channel = await client.channels.fetch(settings.donationChannelId).catch(() => null);
     if (!channel || !channel.isTextBased()) continue;
 
-    await channel.send({ embeds: [buildDonationEmbed(donation)] });
+    await channel.send(await buildDonationMessage(donation, { source, link: settings.donationLinkUrl }));
     if (donation.numericAmount > 0) {
       recordDonation({
         guildId,
         donator: donation.donator,
         amount: donation.numericAmount,
         message: donation.message,
-        source: 'bagibagi',
+        source: source.toLowerCase(),
       });
       await refreshDonationLeaderboardPanel(client, guildId);
     }
@@ -195,15 +177,16 @@ async function handleSetupDonation(interaction) {
 
 async function handleTestDonation(interaction) {
   const settings = getGuildSettings(interaction.guildId);
-  if (!settings.donationChannelId) {
+  const targetId = settings.botSetupChannelId || settings.donationChannelId;
+  if (!targetId) {
     return safeReply(interaction, {
-      content: 'Channel Donation belum diatur. Jalankan `/setup-donation` terlebih dahulu.',
+      content: 'Channel donasi belum diatur. Atur dulu di dashboard, menu Channel.',
       ephemeral: true,
     });
   }
 
   await interaction.deferReply({ ephemeral: true });
-  const channel = await interaction.guild.channels.fetch(settings.donationChannelId).catch(() => null);
+  const channel = await interaction.guild.channels.fetch(targetId).catch(() => null);
   if (!channel || !channel.isTextBased()) {
     return safeReply(interaction, { content: 'Channel Donation tidak ditemukan.', ephemeral: true });
   }
@@ -214,9 +197,9 @@ async function handleTestDonation(interaction) {
     message: 'Semangat terus ngembangin DapCode!',
   });
 
-  await channel.send({ embeds: [buildDonationEmbed(sample)] });
+  await channel.send(await buildDonationMessage(sample, { link: settings.donationLinkUrl, test: true }));
   await safeReply(interaction, {
-    content: `Preview **BagiBagi Donation Card** berhasil dikirim ke <#${settings.donationChannelId}>!`,
+    content: `Preview **BagiBagi Donation Card** berhasil dikirim ke <#${targetId}>!`,
     ephemeral: true,
   });
 }

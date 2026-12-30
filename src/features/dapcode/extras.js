@@ -12,6 +12,8 @@ const {
   Events,
 } = require('discord.js');
 const {
+  createSuggestion,
+  updateSuggestion,
   getGuildSettings,
   updateGuildSettings,
   createGiveaway,
@@ -733,6 +735,8 @@ async function handleIdeaModal(interaction) {
   });
   await sent.react('👍').catch(() => {});
   await sent.react('👎').catch(() => {});
+  const idea = createSuggestion({ guildId: interaction.guildId, userId: interaction.user.id, category: 'Ide website', title: name, description: desc });
+  updateSuggestion(idea.id, { username: displayName, channelId: targetCh.id, messageId: sent.id });
 
   await safeReply(interaction, {
     content: `Makasih! Ide **${name}** sudah dikirim ke <#${targetCh.id}>.`,
