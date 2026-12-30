@@ -1,8 +1,12 @@
+const path = require('path');
 const express = require('express');
+
+const DASHBOARD_PAGE = path.join(__dirname, '..', 'dashboard', 'index.html');
 
 function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, onWebsiteNotification, getPublicVouches }) {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  // Isi asli disimpan untuk mencocokkan tanda tangan dari dashboard.
+  app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { req.rawBody = buf.toString('utf8'); } }));
 
   // CORS header agar Website kamu bisa langsung fetch GET /api/vouches
   app.use((req, res, next) => {
@@ -15,7 +19,20 @@ function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, 
   const startedAt = new Date();
 
   // Health check endpoint (dipakai Render + Cron-job.org agar bot tetap 24/7)
-  app.get('/', (_req, res) => {
+  // Dibuka lewat browser: tampilkan dashboard. Dipanggil program: jawab status.
+  app.get('/', (req, res) => {
+    if (process.env.DASHBOARD_KEY && req.accepts(['json', 'html']) === 'html') {
+      res.removeHeader('Access-Control-Allow-Origin');
+      res.set({
+        'Cache-Control': 'no-cache',
+        'X-Robots-Tag': 'noindex',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy':
+          "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https:; font-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'",
+      });
+      return res.sendFile(DASHBOARD_PAGE);
+    }
     res.json({
       status: 'ok',
       bot: client.user ? client.user.tag : 'starting',

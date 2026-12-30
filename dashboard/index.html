@@ -321,13 +321,53 @@ let S, G, isi, asli, tab = 'pesan', ke = 0, draf = null, saringan = 'Semua', kun
 const simpanan = (jenis, k, v) => { try { return v === undefined ? jenis.getItem(k) : v === null ? jenis.removeItem(k) : jenis.setItem(k, v); } catch { return null; } };
 const sesi = (k, v) => simpanan(sessionStorage, k, v), ingat = (k, v) => simpanan(localStorage, k, v);
 
-async function api(path, method = 'GET', body) {
+/* SHA-256 kecil: crypto.subtle tidak tersedia di alamat http. */
+const SHA_K = [], SHA_H = [];
+for (let n = 2; SHA_K.length < 64; n++) {
+  let prima = true;
+  for (let d = 2; d * d <= n; d++) if (n % d === 0) prima = false;
+  if (!prima) continue;
+  const pecahan = (x) => ((x - Math.floor(x)) * 2 ** 32) | 0;
+  if (SHA_H.length < 8) SHA_H.push(pecahan(Math.sqrt(n)));
+  SHA_K.push(pecahan(Math.cbrt(n)));
+}
+function sha256(data) {
+  const h = [...SHA_H], w = new Int32Array(64), isi = new Uint8Array(((data.length + 72) >> 6) << 6), v = new DataView(isi.buffer);
+  isi.set(data); isi[data.length] = 128; v.setUint32(isi.length - 4, data.length * 8);
+  const r = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < isi.length; o += 64) {
+    for (let t = 0; t < 64; t++) w[t] = t < 16 ? v.getInt32(o + t * 4) : w[t - 16] + w[t - 7] + (r(w[t - 15], 7) ^ r(w[t - 15], 18) ^ (w[t - 15] >>> 3)) + (r(w[t - 2], 17) ^ r(w[t - 2], 19) ^ (w[t - 2] >>> 10));
+    let [a, b, c, d, e, f, g, k] = h;
+    for (let t = 0; t < 64; t++) {
+      const x = (k + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + SHA_K[t] + w[t]) | 0;
+      const y = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      [k, g, f, e, d, c, b, a] = [g, f, e, (d + x) | 0, c, b, a, (x + y) | 0];
+    }
+    [a, b, c, d, e, f, g, k].forEach((x, n) => { h[n] = (h[n] + x) | 0; });
+  }
+  const hasil = new Uint8Array(32), hv = new DataView(hasil.buffer);
+  h.forEach((x, n) => hv.setInt32(n * 4, x));
+  return hasil;
+}
+function tandaTangan(k, teks) {
+  const enc = new TextEncoder(), blok = new Uint8Array(64);
+  let kb = enc.encode(k); if (kb.length > 64) kb = sha256(kb);
+  blok.set(kb);
+  const gabung = (x, b) => { const a = new Uint8Array(64 + b.length); blok.forEach((y, n) => { a[n] = y ^ x; }); a.set(b, 64); return sha256(a); };
+  return [...gabung(0x5c, gabung(0x36, enc.encode(teks)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+/* Kunci tidak dikirim, hanya tanda tangannya. Selisih jam komputer dengan server disesuaikan sendiri. */
+let selisih = 0;
+async function api(path, method = 'GET', body, ulang = true) {
   if (CONTOH) return tiruan(path, method, body);
+  const isi = body ? JSON.stringify(body) : '', waktu = `${Date.now() + selisih}.${Math.random().toString(36).slice(2)}`;
   let r;
   try {
-    r = await fetch('/api/bot?path=' + encodeURIComponent(path), { method, headers: { 'x-dashboard-key': kunci, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) });
-  } catch { throw new Error('Internetmu terputus. Coba lagi.'); }
+    r = await fetch('/api/dashboard/' + path, { method, headers: { 'x-dashboard-time': waktu, 'x-dashboard-sign': tandaTangan(kunci, [waktu, method, path, isi].join('\n')), ...(body && { 'content-type': 'application/json' }) }, ...(body && { body: isi }) });
+  } catch { throw new Error('Bot tidak bisa dihubungi. Cek Wispbyte.'); }
   const j = await r.json().catch(() => null);
+  if (r.status === 409 && j?.now && ulang) { selisih = j.now - Date.now(); return api(path, method, body, false); }
   if (!r.ok || !j) throw new Error(j?.error || 'Server tidak merespons. Coba lagi sebentar.');
   return j;
 }

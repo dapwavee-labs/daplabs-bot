@@ -7,7 +7,6 @@ const { getCustomCommands, saveCustomCommands, syncCommands } = require('./featu
 const { sendGreeting } = require('./features/welcomeCard');
 const { getLevelConfig, sendLevelUp } = require('./features/dapcode/leveling');
 
-const hash = (v) => crypto.createHash('sha256').update(String(v)).digest();
 const GREETINGS = ['join', 'leave', 'boost'];
 const EMBED_LIMITS = { authorName: 256, title: 256, description: 4000, footerText: 2048 };
 const URL_FIELDS = ['authorIcon', 'image', 'footerIcon'];
@@ -187,11 +186,25 @@ function registerDashboardApi(app, client) {
     return;
   }
 
+  // Kunci tidak pernah dikirim. Browser menandatangani tiap permintaan dengan kunci itu,
+  // dan satu tanda tangan hanya berlaku sekali dalam 2 menit.
+  const used = new Map();
   app.use('/api/dashboard', (req, res, next) => {
     res.removeHeader('Access-Control-Allow-Origin');
-    if (!crypto.timingSafeEqual(hash(req.headers['x-dashboard-key']), hash(key))) {
-      return res.status(401).json({ error: 'Kunci dashboard salah.' });
-    }
+    const now = Date.now();
+    for (const [sign, expires] of used) if (expires < now) used.delete(sign);
+
+    const time = String(req.headers['x-dashboard-time'] || '');
+    const sign = Buffer.from(String(req.headers['x-dashboard-sign'] || ''));
+    const text = [time, req.method, req.path.slice(1), req.rawBody || ''].join('\n');
+    const expected = Buffer.from(crypto.createHmac('sha256', key).update(text).digest('hex'));
+    const valid = sign.length === expected.length && crypto.timingSafeEqual(sign, expected);
+
+    // Tebakan salah dijawab lambat supaya tidak bisa dicoba beruntun dengan cepat.
+    if (!valid) return setTimeout(() => res.status(401).json({ error: 'Kunci dashboard salah.' }), 1000);
+    if (Math.abs(now - Number(time.split('.')[0])) > 120000) return res.status(409).json({ error: 'Jam komputer berbeda.', now });
+    if (used.has(String(sign))) return res.status(409).json({ error: 'Permintaan ini sudah dipakai.', now });
+    used.set(String(sign), now + 240000);
     next();
   });
 
