@@ -44,6 +44,15 @@ const commandBuilders = [
     .setName('donation-leaderboard')
     .setDescription('Lihat papan peringkat donatur DapCode'),
 
+  new SlashCommandBuilder()
+    .setName('rank')
+    .setDescription('Lihat kartu level, lencana, dan progress XP kamu')
+    .addUserOption((o) => o.setName('user').setDescription('Member lain (opsional)').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('top')
+    .setDescription('Lihat daftar member paling aktif di DapCode'),
+
   // === SUPPORT & BUG ===
   new SlashCommandBuilder()
     .setName('support')
@@ -122,6 +131,11 @@ const commandBuilders = [
   new SlashCommandBuilder()
     .setName('test-boost')
     .setDescription('[Admin] Kirim contoh kartu Server Boost')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+
+  new SlashCommandBuilder()
+    .setName('test-level-cards')
+    .setDescription('[Admin] Kirim semua contoh kartu level, rank (0/62/100%), & /top ke bot-setup')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 
   new SlashCommandBuilder()

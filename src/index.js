@@ -132,6 +132,13 @@ const {
   handleSetupPanels,
   handlePanelButtons,
 } = require('./features/dapcode/panels');
+const {
+  handleRank,
+  handleTop,
+  handleTopButtons,
+  handleTestLevelCards,
+  registerLevelingListener,
+} = require('./features/dapcode/leveling');
 const { getGuildConfig } = require('./configStore');
 
 const token = process.env.DISCORD_TOKEN;
@@ -156,6 +163,7 @@ registerModerationListeners(client);
 registerEngagementListeners(client);
 registerMarketplaceListeners(client);
 registerVoiceListeners(client);
+registerLevelingListener(client);
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`[Bot] Online sebagai ${readyClient.user.tag}`);
@@ -259,6 +267,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handlePollButton(interaction)) return;
       if (await handleMarketplaceButtons(interaction)) return;
       if (await handlePanelButtons(interaction)) return;
+      if (await handleTopButtons(interaction)) return;
       if (interaction.customId === 'idea_panel_open') {
         await handleIdeaCommand(interaction);
         return;
@@ -476,6 +485,15 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'setup-panels':
         await handleSetupPanels(interaction);
+        break;
+      case 'rank':
+        await handleRank(interaction);
+        break;
+      case 'top':
+        await handleTop(interaction);
+        break;
+      case 'test-level-cards':
+        await handleTestLevelCards(interaction);
         break;
       default:
         break;
