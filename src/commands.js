@@ -753,7 +753,7 @@ const commandBuilders = [
 
   new SlashCommandBuilder()
     .setName('setup-panels')
-    .setDescription('[Admin] Pratinjau & kirim/perbarui panel channel (rules, faq, open-ticket)')
+    .setDescription('[Admin] Pratinjau & kirim/perbarui panel channel dengan banner')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption((o) =>
       o
@@ -761,10 +761,17 @@ const commandBuilders = [
         .setDescription('Pilih panel yang ingin dipratinjau & dikirim')
         .setRequired(true)
         .addChoices(
-          { name: 'Semua Tahap 1 (rules, faq, open-ticket)', value: 'batch1' },
+          { name: 'Contoh Banner (open-ticket, bug-reports, rules)', value: 'contoh_banner' },
+          { name: 'Semua Panel Banner', value: 'semua' },
+          { name: 'open-ticket — Butuh bantuan?', value: 'open-ticket' },
+          { name: 'bug-reports — Lapor bug', value: 'bug-reports' },
           { name: 'rules — Peraturan DapCode', value: 'rules' },
           { name: 'faq — Yang sering ditanya', value: 'faq' },
-          { name: 'open-ticket — Butuh bantuan?', value: 'open-ticket' }
+          { name: 'get-roles — Kamu yang mana?', value: 'get-roles' },
+          { name: 'suggestions — Titip ide website', value: 'suggestions' },
+          { name: 'reviews — Ulasan pembeli', value: 'reviews' },
+          { name: 'leaderboard — Dukung DapCode', value: 'leaderboard' },
+          { name: 'product-showcase — RestoFlow', value: 'product-showcase' }
         )
     ),
 ];

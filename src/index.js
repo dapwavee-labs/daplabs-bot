@@ -259,6 +259,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handlePollButton(interaction)) return;
       if (await handleMarketplaceButtons(interaction)) return;
       if (await handlePanelButtons(interaction)) return;
+      if (interaction.customId === 'idea_panel_open') {
+        await handleIdeaCommand(interaction);
+        return;
+      }
       return;
     }
 
