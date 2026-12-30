@@ -87,6 +87,11 @@ const {
   handleSay,
   handleSetupJtc,
   registerVoiceListeners,
+  handleSettings,
+  handleProdukLink,
+  handleIdeaCommand,
+  handleIdeaModal,
+  handleBuyerRoleAction,
 } = require('./features/dapcode/extras');
 const {
   handleClear,
@@ -196,15 +201,19 @@ client.on(Events.GuildMemberRemove, async (member) => {
   updateServerCounters(member.guild).catch(() => {});
 });
 
-// Auto Server Boost Card & Live Counter saat member boost server
+// Auto Server Boost Card, Membership Screening Auto-Role & Live Counter
 client.on(Events.GuildMemberUpdate, async (oldMember, newMember) => {
   try {
+    // Beri role Member setelah menyetujui peraturan bawaan Discord (Membership Screening)
+    if (oldMember.pending && !newMember.pending) {
+      applyAutoRole(newMember).catch(() => {});
+    }
     if (!oldMember.premiumSince && newMember.premiumSince) {
       await sendBoostAnnouncement(newMember);
       updateServerCounters(newMember.guild).catch(() => {});
     }
   } catch (err) {
-    console.error('[Boost] Gagal kirim boost card:', err);
+    console.error('[MemberUpdate] Error:', err);
   }
 });
 
@@ -262,6 +271,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (await handleBugReportModal(interaction)) return;
       if (await handleSupportModal(interaction)) return;
       if (await handleAnnounceModal(interaction)) return;
+      if (await handleIdeaModal(interaction)) return;
       if (await handleMarketplaceModals(interaction)) return;
       return;
     }
@@ -439,6 +449,21 @@ client.on(Events.InteractionCreate, async (interaction) => {
         break;
       case 'setup-jtc':
         await handleSetupJtc(interaction);
+        break;
+      case 'settings':
+        await handleSettings(interaction);
+        break;
+      case 'produk':
+        await handleProdukLink(interaction);
+        break;
+      case 'idea':
+        await handleIdeaCommand(interaction);
+        break;
+      case 'beri-pembeli':
+        await handleBuyerRoleAction(interaction, 'grant');
+        break;
+      case 'cabut-pembeli':
+        await handleBuyerRoleAction(interaction, 'revoke');
         break;
       default:
         break;

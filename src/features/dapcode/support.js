@@ -27,7 +27,7 @@ const { checkRateLimit, safeReply } = require('../../utils/rateLimiter');
 const { isStaffOrAdmin } = require('./help');
 const { ensureHelpAndStaffChannels } = require('./channels');
 
-const MAX_OPEN_TICKETS_PER_USER = 2;
+const MAX_OPEN_TICKETS_PER_USER = 1;
 
 function buildSupportPanelEmbed() {
   return new EmbedBuilder()
@@ -65,23 +65,19 @@ function buildSupportPanelButtons() {
 
 async function logTicketEvent(guild, embed) {
   const settings = getGuildSettings(guild.id);
-  let logCh = settings.ticketLogChannelId
-    ? await guild.channels.fetch(settings.ticketLogChannelId).catch(() => null)
-    : null;
-  if (!logCh) {
-    const ensured = await ensureHelpAndStaffChannels(guild).catch(() => null);
-    logCh = ensured?.ticketLogsChannel || null;
-  }
+  const logChannelId = settings.ticketLogChannelId || settings.staffChannelId;
+  if (!logChannelId) return;
+  const logCh = await guild.channels.fetch(logChannelId).catch(() => null);
   if (logCh?.isTextBased()) {
     await logCh.send({ embeds: [embed] }).catch(() => {});
   }
 }
 
 async function openSupportCategoryMenu(interaction) {
-  const rl = checkRateLimit(interaction.user.id, 'support', 10000);
+  const rl = checkRateLimit(interaction.user.id, 'support', 30000);
   if (!rl.allowed) {
     return safeReply(interaction, {
-      content: `Tunggu ${rl.retryAfterSec} detik sebelum membuka menu tiket lagi.`,
+      content: `Tunggu ${rl.retryAfterSec} detik sebelum membuat tiket lagi.`,
       ephemeral: true,
     });
   }
@@ -90,7 +86,7 @@ async function openSupportCategoryMenu(interaction) {
   if (openTickets.length >= MAX_OPEN_TICKETS_PER_USER) {
     const list = openTickets.map((t) => `<#${t.channelId}> (\`${t.id}\`)`).join(', ');
     return safeReply(interaction, {
-      content: `Kamu sudah mencapai batas maksimal **${MAX_OPEN_TICKETS_PER_USER}** tiket aktif (${list}). Tutup tiket lama terlebih dahulu.`,
+      content: `Kamu masih punya tiket terbuka (${list}). Satu orang maksimal **1 tiket terbuka** — tutup tiket lama terlebih dahulu.`,
       ephemeral: true,
     });
   }
@@ -190,8 +186,10 @@ async function handleSupportCommand(interaction) {
     }
 
     await interaction.deferReply({ ephemeral: true });
-    const { openTicketChannel } = await ensureHelpAndStaffChannels(interaction.guild);
     const settings = getGuildSettings(interaction.guildId);
+    const openTicketChannel = settings.openTicketChannelId || settings.supportPanelChannelId
+      ? await interaction.guild.channels.fetch(settings.openTicketChannelId || settings.supportPanelChannelId).catch(() => interaction.channel)
+      : interaction.channel;
 
     let panelMsg = null;
     if (settings.supportPanelMessageId) {
@@ -333,28 +331,32 @@ async function handleSupportModal(interaction) {
   await interaction.deferReply({ ephemeral: true });
 
   const settings = getGuildSettings(interaction.guildId);
-  const safeName = `ticket-${interaction.user.username.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14)}-${Date.now().toString(36).slice(-4)}`;
+  const parentChannelId = settings.openTicketChannelId || settings.supportPanelChannelId || interaction.channelId;
+  const parentChannel = await interaction.guild.channels.fetch(parentChannelId).catch(() => interaction.channel);
 
-  const channel = await interaction.guild.channels.create({
+  if (!parentChannel || !parentChannel.threads) {
+    await safeReply(interaction, {
+      content: 'Channel open-ticket belum diatur atau tidak mendukung thread privat. Atur lewat `/settings` dulu ya.',
+      ephemeral: true,
+    });
+    return true;
+  }
+
+  const safeName = `tiket-${interaction.user.username.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14)}-${Date.now().toString(36).slice(-4)}`;
+
+  // Buat Private Thread (tidak membuat channel baru!)
+  const thread = await parentChannel.threads.create({
     name: safeName,
-    type: ChannelType.GuildText,
-    parent: settings.ticketCategoryId || undefined,
-    permissionOverwrites: [
-      { id: interaction.guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
-      {
-        id: interaction.user.id,
-        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AttachFiles],
-      },
-      {
-        id: interaction.client.user.id,
-        allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels],
-      },
-    ],
+    type: ChannelType.PrivateThread,
+    invitable: false,
+    reason: `Tiket bantuan oleh ${interaction.user.tag}`,
   });
+
+  await thread.members.add(interaction.user.id).catch(() => {});
 
   const ticket = createTicket({
     guildId: interaction.guildId,
-    channelId: channel.id,
+    channelId: thread.id,
     userId: interaction.user.id,
     username: interaction.user.tag || interaction.user.username,
     category,
@@ -367,6 +369,7 @@ async function handleSupportModal(interaction) {
   const ticketEmbed = new EmbedBuilder()
     .setColor('#22c55e')
     .setTitle(`🎫 Ticket #${ticket.id}`)
+    .setDescription('⚠️ **Peringatan Keamanan:** Jangan pernah mengirim password, kode OTP, atau data kartu di dalam tiket ini.')
     .addFields(
       { name: 'Created By', value: `${interaction.user.username} (<@${interaction.user.id}>)`, inline: true },
       { name: 'Category', value: category, inline: true },
@@ -375,31 +378,36 @@ async function handleSupportModal(interaction) {
       { name: 'Subject', value: subject, inline: false },
       { name: 'Description', value: description, inline: false }
     )
-    .setFooter({ text: 'DapCode Assistant • Hanya pembuat tiket & staf berwenang yang dapat melihat ini' })
+    .setFooter({ text: 'DapCode Assistant • Thread privat ini hanya terlihat oleh kamu & admin' })
     .setTimestamp();
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`tkt_claim:${ticket.id}`).setLabel('🙋 Claim Ticket').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId(`tkt_close:${ticket.id}`).setLabel('🔒 Close Ticket').setStyle(ButtonStyle.Danger)
+    new ButtonBuilder().setCustomId(`tkt_close:${ticket.id}`).setLabel('🔒 Tutup Tiket').setStyle(ButtonStyle.Secondary)
   );
 
-  await channel.send({ content: `<@${interaction.user.id}>`, embeds: [ticketEmbed], components: [row] });
+  await thread.send({
+    content: `<@${interaction.user.id}>`,
+    embeds: [ticketEmbed],
+    components: [row],
+    allowedMentions: { users: [interaction.user.id] },
+  });
 
-  // Log ke 🎫〢ticket-logs
+  // Log ke channel staf jika diatur
   const logEmbed = new EmbedBuilder()
     .setColor('#22c55e')
-    .setTitle(`🎫 Tiket Baru Dibuat — ${ticket.id}`)
+    .setTitle(`🎫 Tiket Baru — ${ticket.id}`)
     .addFields(
       { name: 'Pembuat', value: `<@${interaction.user.id}>`, inline: true },
       { name: 'Kategori', value: category, inline: true },
-      { name: 'Channel', value: `<#${channel.id}>`, inline: true },
+      { name: 'Thread', value: `<#${thread.id}>`, inline: true },
       { name: 'Subject', value: subject }
     )
     .setFooter({ text: 'DapCode Assistant • Ticket Logs' })
     .setTimestamp();
   await logTicketEvent(interaction.guild, logEmbed);
 
-  await safeReply(interaction, { content: `✅ Tiket privat kamu berhasil dibuat: <#${channel.id}> (\`${ticket.id}\`)`, ephemeral: true });
+  await safeReply(interaction, { content: `Tiket privat kamu berhasil dibuat: <#${thread.id}> (\`${ticket.id}\`)`, ephemeral: true });
   return true;
 }
 
@@ -419,7 +427,14 @@ async function handleSupportButtons(interaction) {
     return true;
   }
 
-  if (!id.startsWith('tkt_claim:') && !id.startsWith('tkt_close:')) return false;
+  if (!id.startsWith('tkt_claim:') && !id.startsWith('tkt_close:') && !id.startsWith('tkt_close_confirm:') && id !== 'tkt_close_cancel') {
+    return false;
+  }
+
+  if (id === 'tkt_close_cancel') {
+    await interaction.update({ content: 'Penutupan tiket dibatalkan.', components: [] });
+    return true;
+  }
 
   const ticketId = id.split(':')[1];
   const ticket = getTicketById(ticketId);
@@ -440,19 +455,11 @@ async function handleSupportButtons(interaction) {
     updateTicket(ticket.id, { status: 'Claimed', assignedStaffId: interaction.user.id });
     addAuditLog({ guildId: interaction.guildId, action: 'TICKET_CLAIM', actorId: interaction.user.id, targetId: ticket.id });
 
-    await logTicketEvent(
-      interaction.guild,
-      new EmbedBuilder()
-        .setColor('#f59e0b')
-        .setTitle(`🙋 Tiket Diklaim — ${ticket.id}`)
-        .setDescription(`Tiket <#${ticket.channelId}> diklaim oleh <@${interaction.user.id}>.`)
-        .setTimestamp()
-    );
-
     await safeReply(interaction, { content: `🙋 Tiket \`${ticket.id}\` sekarang ditangani oleh <@${interaction.user.id}>.` });
     return true;
   }
 
+  // Minta konfirmasi dulu sebelum menutup & mengarsipkan thread
   if (id.startsWith('tkt_close:')) {
     if (interaction.user.id !== ticket.userId && !isStaffOrAdmin(interaction.member)) {
       await safeReply(interaction, { content: 'Hanya pembuat tiket atau staf yang dapat menutup tiket ini.', ephemeral: true });
@@ -462,20 +469,36 @@ async function handleSupportButtons(interaction) {
       await safeReply(interaction, { content: 'Tiket ini sudah ditutup sebelumnya.', ephemeral: true });
       return true;
     }
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`tkt_close_confirm:${ticket.id}`).setLabel('Ya, Tutup & Arsipkan').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('tkt_close_cancel').setLabel('Batal').setStyle(ButtonStyle.Secondary)
+    );
+    await safeReply(interaction, {
+      content: `Yakin ingin menutup dan mengarsipkan tiket \`${ticket.id}\`?`,
+      components: [row],
+      ephemeral: true,
+    });
+    return true;
+  }
+
+  if (id.startsWith('tkt_close_confirm:')) {
+    if (interaction.user.id !== ticket.userId && !isStaffOrAdmin(interaction.member)) {
+      await safeReply(interaction, { content: 'Kamu tidak berwenang menutup tiket ini.', ephemeral: true });
+      return true;
+    }
     updateTicket(ticket.id, { status: 'Closed', closedAt: new Date().toISOString(), closedBy: interaction.user.id });
-    await interaction.channel.permissionOverwrites.edit(ticket.userId, { SendMessages: false }).catch(() => {});
     addAuditLog({ guildId: interaction.guildId, action: 'TICKET_CLOSE', actorId: interaction.user.id, targetId: ticket.id });
 
-    await logTicketEvent(
-      interaction.guild,
-      new EmbedBuilder()
-        .setColor('#64748b')
-        .setTitle(`🔒 Tiket Ditutup — ${ticket.id}`)
-        .setDescription(`Tiket <#${ticket.channelId}> ditutup oleh <@${interaction.user.id}>.`)
-        .setTimestamp()
-    );
+    await interaction.update({ content: `Tiket \`${ticket.id}\` berhasil ditutup & diarsipkan.`, components: [] });
+    await interaction.channel.send(`🔒 Tiket \`${ticket.id}\` ditutup oleh <@${interaction.user.id}>.`).catch(() => {});
 
-    await safeReply(interaction, { content: `🔒 Tiket \`${ticket.id}\` telah **ditutup** oleh <@${interaction.user.id}>.` });
+    if (interaction.channel.isThread?.()) {
+      await interaction.channel.setLocked(true, `Tiket ${ticket.id} ditutup`).catch(() => {});
+      await interaction.channel.setArchived(true, `Tiket ${ticket.id} ditutup`).catch(() => {});
+    } else {
+      await interaction.channel.permissionOverwrites.edit(ticket.userId, { SendMessages: false }).catch(() => {});
+    }
     return true;
   }
 

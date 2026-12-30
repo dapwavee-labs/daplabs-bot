@@ -205,7 +205,7 @@ async function handleSetupHoneypot(interaction) {
 
   if (enabled) {
     const warnEmbed = new EmbedBuilder()
-      .setColor('#ef4444')
+      .setColor('#22c55e')
       .setTitle('⛔ JANGAN KIRIM PESAN DI SINI')
       .setDescription(
         [
@@ -295,7 +295,7 @@ function registerModerationListeners(client) {
       });
 
       const logEmbed = new EmbedBuilder()
-        .setColor('#dc2626')
+        .setColor('#22c55e')
         .setAuthor({ name: message.author.tag, iconURL: pfp })
         .setTitle('🚨 Anti-Scam Honeypot Terpicu — Auto-Ban')
         .setThumbnail(pfp)

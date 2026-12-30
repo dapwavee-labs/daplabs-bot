@@ -21,8 +21,8 @@ const {
   listActiveGiveaways,
   addAuditLog,
 } = require('../../dapcodeStore');
-const { safeReply } = require('../../utils/rateLimiter');
-const { ensureHelpAndStaffChannels } = require('./channels');
+const { checkRateLimit, safeReply } = require('../../utils/rateLimiter');
+const { isStaffOrAdmin } = require('./help');
 
 // ==========================================
 // 1. INTERACTIVE FAQ PANEL (/faq-panel)
@@ -67,11 +67,7 @@ const FAQ_ITEMS = [
 
 async function handleFaqPanel(interaction) {
   await interaction.deferReply({ ephemeral: true });
-  let targetChannel = interaction.options.getChannel('channel');
-  if (!targetChannel) {
-    const ensured = await ensureHelpAndStaffChannels(interaction.guild);
-    targetChannel = ensured.faqChannel;
-  }
+  const targetChannel = interaction.options.getChannel('channel') || interaction.channel;
 
   const embed = new EmbedBuilder()
     .setColor('#38bdf8')
@@ -560,12 +556,225 @@ async function handleSetupAutoRole(interaction) {
 }
 
 async function applyAutoRole(member) {
-  if (member.user.bot) return;
+  if (!member || member.user.bot) return;
+  // Jika Membership Screening Discord aktif, tunggu sampai member menyetujui peraturan dulu
+  if (member.pending) return;
+
   const settings = getGuildSettings(member.guild.id);
-  if (!settings.autoRoleId || settings.autoRoleEnabled === false) return;
-  await member.roles.add(settings.autoRoleId, 'Auto-Role member baru').catch((err) => {
+  const roleId = settings.memberRoleId || settings.autoRoleId;
+  if (!roleId || settings.autoRoleEnabled === false) return;
+  if (member.roles.cache.has(roleId)) return;
+
+  await member.roles.add(roleId, 'Auto-Role member DapCode').catch((err) => {
     console.error('[AutoRole] Gagal pasang auto-role:', err.message);
   });
+}
+
+// ==========================================
+// 9. /settings, /produk, /idea, /beri-pembeli, /cabut-pembeli
+// ==========================================
+async function handleSettings(interaction) {
+  if (!isStaffOrAdmin(interaction.member)) {
+    return safeReply(interaction, { content: 'Perintah `/settings` khusus untuk admin.', ephemeral: true });
+  }
+
+  const patch = {};
+  const mapChannels = [
+    ['welcome', 'welcomeChannelId'],
+    ['rules', 'rulesChannelId'],
+    ['get_roles', 'getRolesChannelId'],
+    ['new_releases', 'newReleasesChannelId'],
+    ['general', 'generalChannelId'],
+    ['suggestions', 'suggestionsChannelId'],
+    ['open_ticket', 'openTicketChannelId'],
+    ['staff_channel', 'staffChannelId'],
+  ];
+
+  for (const [optName, key] of mapChannels) {
+    const ch = interaction.options.getChannel(optName);
+    if (ch) patch[key] = ch.id;
+  }
+
+  const memberRole = interaction.options.getRole('member_role');
+  const buyerRole = interaction.options.getRole('buyer_role');
+  if (memberRole) {
+    patch.memberRoleId = memberRole.id;
+    patch.autoRoleId = memberRole.id;
+    patch.autoRoleEnabled = true;
+  }
+  if (buyerRole) {
+    patch.buyerRoleId = buyerRole.id;
+    patch.customerRoleId = buyerRole.id;
+  }
+
+  const updated = updateGuildSettings(interaction.guildId, patch);
+  addAuditLog({
+    guildId: interaction.guildId,
+    action: 'SETTINGS_UPDATE',
+    actorId: interaction.user.id,
+    details: JSON.stringify(patch),
+  });
+
+  const fmtCh = (id) => (id ? `<#${id}>` : 'Belum diatur');
+  const fmtRole = (id) => (id ? `<@&${id}>` : 'Belum diatur');
+
+  const embed = new EmbedBuilder()
+    .setColor('#22c55e')
+    .setTitle('Pengaturan Server DapCode')
+    .addFields(
+      { name: 'Welcome', value: fmtCh(updated.welcomeChannelId), inline: true },
+      { name: 'Rules', value: fmtCh(updated.rulesChannelId), inline: true },
+      { name: 'Get Roles', value: fmtCh(updated.getRolesChannelId), inline: true },
+      { name: 'New Releases', value: fmtCh(updated.newReleasesChannelId), inline: true },
+      { name: 'General', value: fmtCh(updated.generalChannelId), inline: true },
+      { name: 'Suggestions', value: fmtCh(updated.suggestionsChannelId), inline: true },
+      { name: 'Open Ticket', value: fmtCh(updated.openTicketChannelId), inline: true },
+      { name: 'Staff Channel', value: fmtCh(updated.staffChannelId), inline: true },
+      { name: 'Role Member', value: fmtRole(updated.memberRoleId || updated.autoRoleId), inline: true },
+      { name: 'Role Pembeli', value: fmtRole(updated.buyerRoleId || updated.customerRoleId), inline: true }
+    )
+    .setFooter({ text: 'DapCode Assistant • Semua ID disimpan tanpa mengubah nama channel' });
+
+  await safeReply(interaction, { embeds: [embed], ephemeral: true });
+}
+
+async function handleProdukLink(interaction) {
+  const embed = new EmbedBuilder()
+    .setColor('#22c55e')
+    .setTitle('Katalog Produk DapCode')
+    .setDescription('Lihat semua source code website siap pakai dari **DapCode** di website resmi kami:\n\n🔗 **https://dapcode.pages.dev**')
+    .setFooter({ text: 'DapCode Assistant' });
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setLabel('Buka dapcode.pages.dev')
+      .setStyle(ButtonStyle.Link)
+      .setURL('https://dapcode.pages.dev')
+  );
+
+  await safeReply(interaction, { embeds: [embed], components: [row] });
+}
+
+async function handleIdeaCommand(interaction) {
+  const rl = checkRateLimit(interaction.user.id, 'idea', 30000);
+  if (!rl.allowed) {
+    return safeReply(interaction, {
+      content: `Tunggu ${rl.retryAfterSec} detik sebelum mengirim ide baru ya.`,
+      ephemeral: true,
+    });
+  }
+
+  const modal = new ModalBuilder()
+    .setCustomId('idea_modal_submit')
+    .setTitle('Titip Ide Website — DapCode');
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('idea_name')
+        .setLabel('Nama Ide')
+        .setPlaceholder('Contoh: Website Booking Barbershop')
+        .setStyle(TextInputStyle.Short)
+        .setMinLength(3)
+        .setMaxLength(100)
+        .setRequired(true)
+    ),
+    new ActionRowBuilder().addComponents(
+      new TextInputBuilder()
+        .setCustomId('idea_desc')
+        .setLabel('Penjelasan Ide')
+        .setPlaceholder('Jelaskan fitur utama dan siapa penggunanya...')
+        .setStyle(TextInputStyle.Paragraph)
+        .setMinLength(10)
+        .setMaxLength(1000)
+        .setRequired(true)
+    )
+  );
+
+  await interaction.showModal(modal);
+}
+
+async function handleIdeaModal(interaction) {
+  if (interaction.customId !== 'idea_modal_submit') return false;
+
+  const name = interaction.fields.getTextInputValue('idea_name').trim();
+  const desc = interaction.fields.getTextInputValue('idea_desc').trim();
+  const settings = getGuildSettings(interaction.guildId);
+
+  const targetChannelId = settings.suggestionsChannelId || interaction.channelId;
+  const targetCh = await interaction.guild.channels.fetch(targetChannelId).catch(() => interaction.channel);
+
+  if (!targetCh?.isTextBased()) {
+    await safeReply(interaction, { content: 'Channel suggestions belum diatur lewat `/settings`.', ephemeral: true });
+    return true;
+  }
+
+  const plainMessage = [
+    `💡 **Ide Baru: ${name}**`,
+    `Dari: <@${interaction.user.id}>`,
+    '',
+    desc,
+  ].join('\n');
+
+  // Kirim sebagai pesan biasa (channel teks, bukan forum) & matikan @everyone/@here/role mention
+  const sent = await targetCh.send({
+    content: plainMessage,
+    allowedMentions: { parse: [] },
+  });
+  await sent.react('👍').catch(() => {});
+
+  await safeReply(interaction, {
+    content: `Makasih! Ide **${name}** sudah dikirim ke <#${targetCh.id}>.`,
+    ephemeral: true,
+  });
+  return true;
+}
+
+async function handleBuyerRoleAction(interaction, action) {
+  if (!isStaffOrAdmin(interaction.member)) {
+    return safeReply(interaction, { content: 'Perintah ini khusus untuk admin.', ephemeral: true });
+  }
+
+  const targetUser = interaction.options.getUser('user', true);
+  const settings = getGuildSettings(interaction.guildId);
+  const buyerRoleId = settings.buyerRoleId || settings.customerRoleId;
+
+  if (!buyerRoleId) {
+    return safeReply(interaction, {
+      content: 'Role Pembeli belum diatur. Pilih `buyer_role` di `/settings` dulu ya.',
+      ephemeral: true,
+    });
+  }
+
+  const member = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
+  if (!member) {
+    return safeReply(interaction, { content: 'Member tidak ditemukan di server.', ephemeral: true });
+  }
+
+  try {
+    if (action === 'grant') {
+      await member.roles.add(buyerRoleId, `Diberikan oleh ${interaction.user.tag}`);
+      addAuditLog({ guildId: interaction.guildId, action: 'GRANT_BUYER', actorId: interaction.user.id, targetId: targetUser.id });
+      await safeReply(interaction, {
+        content: `Role <@&${buyerRoleId}> berhasil diberikan ke <@${targetUser.id}>.`,
+        ephemeral: true,
+        allowedMentions: { parse: [] },
+      });
+    } else {
+      await member.roles.remove(buyerRoleId, `Dicabut oleh ${interaction.user.tag}`);
+      addAuditLog({ guildId: interaction.guildId, action: 'REVOKE_BUYER', actorId: interaction.user.id, targetId: targetUser.id });
+      await safeReply(interaction, {
+        content: `Role <@&${buyerRoleId}> berhasil dicabut dari <@${targetUser.id}>.`,
+        ephemeral: true,
+        allowedMentions: { parse: [] },
+      });
+    }
+  } catch {
+    await safeReply(interaction, {
+      content: 'Gagal mengubah role Pembeli. Pastikan posisi role bot lebih tinggi dari role Pembeli.',
+      ephemeral: true,
+    });
+  }
 }
 
 // ==========================================
@@ -701,4 +910,9 @@ module.exports = {
   handleSay,
   handleSetupJtc,
   registerVoiceListeners,
+  handleSettings,
+  handleProdukLink,
+  handleIdeaCommand,
+  handleIdeaModal,
+  handleBuyerRoleAction,
 };

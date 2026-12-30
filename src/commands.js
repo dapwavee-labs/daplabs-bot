@@ -710,6 +710,42 @@ const commandBuilders = [
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
     .addBooleanOption((o) => o.setName('aktif').setDescription('true = Aktifkan, false = Matikan').setRequired(true))
     .addChannelOption((o) => o.setName('channel').setDescription('Voice channel pemicu (kosongkan agar bot buatkan otomatis)').addChannelTypes(ChannelType.GuildVoice).setRequired(false)),
+
+  // === DAPCODE CORE SETTINGS, PRODUK, IDEA & ROLE PEMBELI ===
+  new SlashCommandBuilder()
+    .setName('settings')
+    .setDescription('[Admin] Pilih channel & role server DapCode lewat pilihan Discord (tanpa ubah channel)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addChannelOption((o) => o.setName('welcome').setDescription('Channel welcome card & pesan sambutan').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addChannelOption((o) => o.setName('rules').setDescription('Channel peraturan').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addChannelOption((o) => o.setName('get_roles').setDescription('Channel tombol pilih peran (UMKM, Freelancer, Pelajar, Developer)').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addChannelOption((o) => o.setName('new_releases').setDescription('Channel produk baru').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement).setRequired(false))
+    .addChannelOption((o) => o.setName('general').setDescription('Channel ngobrol/kenalan').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addChannelOption((o) => o.setName('suggestions').setDescription('Channel teks untuk hasil /idea').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addChannelOption((o) => o.setName('open_ticket').setDescription('Channel panel tombol Buat tiket').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addChannelOption((o) => o.setName('staff_channel').setDescription('Channel privat staf/log').addChannelTypes(ChannelType.GuildText).setRequired(false))
+    .addRoleOption((o) => o.setName('member_role').setDescription('Role Member otomatis setelah setuju peraturan').setRequired(false))
+    .addRoleOption((o) => o.setName('buyer_role').setDescription('Role Pembeli untuk /beri-pembeli & /cabut-pembeli').setRequired(false)),
+
+  new SlashCommandBuilder()
+    .setName('produk')
+    .setDescription('Kirim link website resmi katalog DapCode (https://dapcode.pages.dev)'),
+
+  new SlashCommandBuilder()
+    .setName('idea')
+    .setDescription('Titip ide website lewat formulir (dikirim ke channel suggestions)'),
+
+  new SlashCommandBuilder()
+    .setName('beri-pembeli')
+    .setDescription('[Admin] Berikan role Pembeli kepada member')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addUserOption((o) => o.setName('user').setDescription('Member yang diberi role Pembeli').setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('cabut-pembeli')
+    .setDescription('[Admin] Cabut role Pembeli dari member')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+    .addUserOption((o) => o.setName('user').setDescription('Member yang dicabut role Pembelinya').setRequired(true)),
 ];
 
 async function registerCommands(token, clientId, guildIds = []) {

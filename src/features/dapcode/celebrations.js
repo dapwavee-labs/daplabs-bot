@@ -84,10 +84,10 @@ async function handleTestBoost(interaction) {
   });
 }
 
-// === 2. TAKO.ID DONATION CARD ===
-function normalizeTakoDonation(raw) {
+// === 2. BAGIBAGI DONATION CARD ===
+function normalizeBagiBagiDonation(raw) {
   const donator = String(
-    raw.gifter_name || raw.donator_name || raw.donator || raw.supporter || raw.name || raw.username || 'Seseorang'
+    raw.name || raw.donator_name || raw.donator || raw.supporter || raw.gifter_name || raw.username || 'Seseorang'
   ).trim();
   const rawAmount = raw.amount ?? raw.total ?? raw.nominal ?? 0;
   const numericAmount = Number(String(rawAmount).replace(/[^\d.-]/g, ''));
@@ -102,7 +102,7 @@ function normalizeTakoDonation(raw) {
 
 function buildDonationEmbed(donation) {
   const lines = [
-    `💚 **${donation.donator}** baru saja berdonasi **${donation.amountText}** via **Tako.id**!`,
+    `💚 **${donation.donator}** baru saja berdonasi **${donation.amountText}** via **BagiBagi**!`,
   ];
 
   if (donation.message) {
@@ -115,10 +115,10 @@ function buildDonationEmbed(donation) {
   );
 
   return new EmbedBuilder()
-    .setColor('#a855f7')
-    .setTitle('💜 New Donation')
+    .setColor('#22c55e')
+    .setTitle('💚 New Donation — BagiBagi')
     .setDescription(lines.join('\n'))
-    .setFooter({ text: 'Tako.id • DapCode Assistant' })
+    .setFooter({ text: 'BagiBagi • DapCode Assistant' })
     .setTimestamp(new Date(donation.createdAt));
 }
 
@@ -127,9 +127,9 @@ function buildDonationLeaderboardEmbed(guildId, limit = 10) {
 
   if (entries.length === 0) {
     return new EmbedBuilder()
-      .setColor('#a855f7')
+      .setColor('#22c55e')
       .setTitle('🏆 Top Donators — DapCode')
-      .setDescription('Belum ada data donasi yang tercatat saat ini.\n\nSetiap donasi masuk dari **Tako.id** akan otomatis muncul & diurutkan dari yang terbesar di sini!')
+      .setDescription('Belum ada data donasi yang tercatat saat ini.\n\nSetiap donasi masuk dari **BagiBagi** akan otomatis muncul & diurutkan dari yang terbesar di sini!')
       .setFooter({ text: 'Auto-update • DapCode Assistant' })
       .setTimestamp();
   }
@@ -142,14 +142,14 @@ function buildDonationLeaderboardEmbed(guildId, limit = 10) {
   });
 
   return new EmbedBuilder()
-    .setColor('#a855f7')
+    .setColor('#22c55e')
     .setTitle('🏆 Top Donators — DapCode')
     .setDescription(lines.join('\n'))
     .addFields(
       { name: 'Total Donatur', value: `${totalDonors} orang`, inline: true },
       { name: 'Total Terkumpul', value: formatRupiah(grandTotal), inline: true }
     )
-    .setFooter({ text: 'Auto-update dari donasi terbesar • DapCode Assistant' })
+    .setFooter({ text: 'Auto-update dari donasi terbesar • BagiBagi' })
     .setTimestamp();
 }
 
@@ -168,7 +168,7 @@ async function refreshDonationLeaderboardPanel(client, guildId) {
 }
 
 async function broadcastTakoDonation(client, rawPayload) {
-  const donation = normalizeTakoDonation(rawPayload);
+  const donation = normalizeBagiBagiDonation(rawPayload);
   const db = loadDb();
   let delivered = 0;
 
@@ -185,7 +185,7 @@ async function broadcastTakoDonation(client, rawPayload) {
         donator: donation.donator,
         amount: donation.numericAmount,
         message: donation.message,
-        source: 'tako.id',
+        source: 'bagibagi',
       });
       await refreshDonationLeaderboardPanel(client, guildId);
     }
@@ -206,14 +206,14 @@ async function handleSetupDonation(interaction) {
   });
 
   const embed = new EmbedBuilder()
-    .setColor('#a855f7')
-    .setTitle('💜 Tako.id Donation Card Berhasil Diatur')
+    .setColor('#22c55e')
+    .setTitle('💚 BagiBagi Donation Card Berhasil Diatur')
     .addFields(
       { name: 'Channel', value: `<#${channel.id}>`, inline: true },
       { name: 'Status', value: enabled ? 'Aktif' : 'Nonaktif', inline: true },
       {
-        name: 'Endpoint Webhook Tako.id',
-        value: '`POST http://<IP:PORT-BOT>/webhook/tako`',
+        name: 'Endpoint Webhook BagiBagi',
+        value: '`POST https://<CLOUDFLARE-WORKER-KAMU>/webhook/bagibagi`',
         inline: false,
       }
     )
@@ -237,15 +237,15 @@ async function handleTestDonation(interaction) {
     return safeReply(interaction, { content: 'Channel Donation tidak ditemukan.', ephemeral: true });
   }
 
-  const sample = normalizeTakoDonation({
-    donator: interaction.user.username,
+  const sample = normalizeBagiBagiDonation({
+    name: interaction.user.username,
     amount: 100000,
     message: 'Semangat terus ngembangin DapCode!',
   });
 
   await channel.send({ embeds: [buildDonationEmbed(sample)] });
   await safeReply(interaction, {
-    content: `✅ Preview **Tako.id Donation Card** berhasil dikirim ke <#${settings.donationChannelId}>!`,
+    content: `Preview **BagiBagi Donation Card** berhasil dikirim ke <#${settings.donationChannelId}>!`,
     ephemeral: true,
   });
 }

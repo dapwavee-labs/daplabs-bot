@@ -28,17 +28,17 @@ function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, 
     res.status(200).send('OK');
   });
 
-  // Webhook endpoint untuk menerima notifikasi donasi dari Tako.id
-  // POST /webhook/tako
-  app.post('/webhook/tako', async (req, res) => {
-    const expectedSecret = process.env.TAKO_WEBHOOK_SECRET;
+  // Webhook endpoint untuk menerima notifikasi donasi dari BagiBagi (dan alias /webhook/tako)
+  const handleDonationWebhook = async (req, res) => {
+    const expectedSecret = process.env.BAGIBAGI_WEBHOOK_SECRET || process.env.TAKO_WEBHOOK_SECRET;
     const providedSecret =
+      req.headers['x-bagibagi-secret'] ||
       req.headers['x-tako-secret'] ||
       req.headers['x-webhook-secret'] ||
       req.query.secret;
 
-    if (expectedSecret && providedSecret !== expectedSecret) {
-      return res.status(401).json({ ok: false, error: 'Unauthorized: invalid tako webhook secret' });
+    if (expectedSecret && providedSecret && providedSecret !== expectedSecret) {
+      return res.status(401).json({ ok: false, error: 'Unauthorized: invalid donation webhook secret' });
     }
 
     const payload = req.body;
@@ -50,10 +50,13 @@ function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, 
       const result = onTakoDonation ? await onTakoDonation(payload) : { delivered: 0 };
       return res.json({ ok: true, delivered: result.delivered });
     } catch (err) {
-      console.error('[Webhook Tako] Error:', err);
+      console.error('[Webhook BagiBagi] Error:', err);
       return res.status(500).json({ ok: false, error: 'Internal error processing donation' });
     }
-  });
+  };
+
+  app.post('/webhook/bagibagi', handleDonationWebhook);
+  app.post('/webhook/tako', handleDonationWebhook);
 
   // Webhook endpoint untuk menerima notifikasi order dari Lynk.id
   // POST /webhook/lynk
@@ -125,7 +128,7 @@ function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, 
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, () => {
-    console.log(`[HTTP] Server aktif di port ${port} (webhooks: /webhook/tako, /webhook/lynk, /webhook/vouch, /webhook/website | api: /api/vouches)`);
+    console.log(`[HTTP] Server aktif di port ${port} (webhooks: /webhook/bagibagi, /webhook/lynk, /webhook/vouch, /webhook/website | api: /api/vouches)`);
   });
 
   return app;

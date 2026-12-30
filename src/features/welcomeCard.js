@@ -1,72 +1,86 @@
 const path = require('path');
+const fs = require('fs');
 const { AttachmentBuilder, EmbedBuilder } = require('discord.js');
-const { createCanvas, loadImage } = require('@napi-rs/canvas');
+const { createCanvas, loadImage, GlobalFonts } = require('@napi-rs/canvas');
 const { getGuildConfig, updateGuildConfig } = require('../configStore');
+const { getGuildSettings } = require('../dapcodeStore');
 
-const BG_PATH = path.join(__dirname, '..', '..', 'assets', 'welcome-bg.jpg');
+const BG_PATH = path.join(__dirname, '..', '..', 'assets', 'welcome-latar-bot.jpg');
+const FONT_PATH = path.join(__dirname, '..', '..', 'assets', 'font', 'Gantari-Variable.ttf');
+const DEFAULT_DISCORD_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png';
 
-function isValidHexColor(hex) {
-  return typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex.trim());
+let fontRegistered = false;
+function ensureFontRegistered() {
+  if (fontRegistered) return;
+  if (fs.existsSync(FONT_PATH)) {
+    try {
+      GlobalFonts.registerFromPath(FONT_PATH, 'Gantari');
+      fontRegistered = true;
+    } catch (err) {
+      console.error('[WelcomeCard] Gagal mendaftarkan font Gantari:', err.message);
+    }
+  }
 }
 
-function formatTemplate(text, member) {
-  return text
-    .replaceAll('{user}', `<@${member.id}>`)
-    .replaceAll('{username}', member.user.username)
-    .replaceAll('{server}', member.guild.name)
-    .replaceAll('{memberCount}', String(member.guild.memberCount));
+function fitText(ctx, rawText, maxWidth, maxSize, minSize, weight) {
+  const safeText = String(rawText || 'Member').replace(/[\r\n\t]+/g, ' ').trim() || 'Member';
+  let fontSize = maxSize;
+
+  while (fontSize >= minSize) {
+    ctx.font = `${weight} ${fontSize}px "Gantari", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+    if (ctx.measureText(safeText).width <= maxWidth) {
+      return { text: safeText, fontSize };
+    }
+    fontSize -= 1;
+  }
+
+  // Potong dengan tanda titik tiga jika masih lebih lebar dari maxWidth pada minSize
+  ctx.font = `${weight} ${minSize}px "Gantari", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+  const chars = Array.from(safeText); // Unicode-safe untuk emoji & karakter khusus
+  let cut = chars.slice();
+  while (cut.length > 1 && ctx.measureText(`${cut.join('')}...`).width > maxWidth) {
+    cut.pop();
+  }
+  return { text: `${cut.join('').trimEnd()}...`, fontSize: minSize };
 }
 
-async function generateWelcomeCardBuffer(member, welcomeCfg) {
-  const width = 900;
-  const height = 250;
+async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount }) {
+  ensureFontRegistered();
+
+  const width = 1024;
+  const height = 450;
   const canvas = createCanvas(width, height);
   const ctx = canvas.getContext('2d');
 
-  const bgColor = isValidHexColor(welcomeCfg.bgColor) ? welcomeCfg.bgColor : '#052e16';
-  const accent = isValidHexColor(welcomeCfg.accentColor) ? welcomeCfg.accentColor : '#22c55e';
-
-  // Background halus & gelap agar super clean
+  // 1. Background: aset/welcome-latar-bot.jpg
   try {
     const bgImg = await loadImage(BG_PATH);
-    const pad = 24;
-    const scale = Math.max((width + pad * 2) / bgImg.width, (height + pad * 2) / bgImg.height);
-    const drawW = bgImg.width * scale;
-    const drawH = bgImg.height * scale;
-    const drawX = (width - drawW) / 2;
-    const drawY = (height - drawH) / 2;
-
-    ctx.save();
-    ctx.filter = 'blur(8px)';
-    ctx.drawImage(bgImg, drawX, drawY, drawW, drawH);
-    ctx.restore();
-
-    ctx.fillStyle = 'rgba(2, 20, 12, 0.82)';
-    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(bgImg, 0, 0, width, height);
   } catch {
-    ctx.fillStyle = bgColor;
+    ctx.fillStyle = '#0f3d2e';
     ctx.fillRect(0, 0, width, height);
   }
 
-  // Avatar bulat minimalis
-  const avatarX = 128;
-  const avatarY = height / 2;
-  const avatarRadius = 66;
+  // 2. Foto profil: lingkaran, pusat (512, 150), radius 82, garis tepi 7 px #FFF6E2
+  const avatarX = 512;
+  const avatarY = 150;
+  const avatarRadius = 82;
 
+  let avatarImg = null;
+  if (avatarUrl) {
+    avatarImg = await loadImage(avatarUrl).catch(() => null);
+  }
+  if (!avatarImg) {
+    avatarImg = await loadImage(DEFAULT_DISCORD_AVATAR).catch(() => null);
+  }
+
+  ctx.save();
   ctx.beginPath();
-  ctx.arc(avatarX, avatarY, avatarRadius + 3, 0, Math.PI * 2);
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 3;
-  ctx.stroke();
+  ctx.arc(avatarX, avatarY, avatarRadius, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.clip();
 
-  try {
-    const avatarUrl = member.user.displayAvatarURL({ extension: 'png', size: 256 });
-    const avatarImg = await loadImage(avatarUrl);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(avatarX, avatarY, avatarRadius, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
+  if (avatarImg) {
     ctx.drawImage(
       avatarImg,
       avatarX - avatarRadius,
@@ -74,93 +88,126 @@ async function generateWelcomeCardBuffer(member, welcomeCfg) {
       avatarRadius * 2,
       avatarRadius * 2
     );
-    ctx.restore();
-  } catch {
-    ctx.beginPath();
-    ctx.arc(avatarX, avatarY, avatarRadius, 0, Math.PI * 2);
-    ctx.fillStyle = '#0f291e';
-    ctx.fill();
+  } else {
+    ctx.fillStyle = '#7bb89a';
+    ctx.fillRect(avatarX - avatarRadius, avatarY - avatarRadius, avatarRadius * 2, avatarRadius * 2);
   }
+  ctx.restore();
 
-  // 2 baris teks saja — super simple & elegan
-  const textX = 230;
-  const displayName = member.user.globalName || member.user.username;
+  // Garis tepi 7 px warna #FFF6E2
+  ctx.beginPath();
+  ctx.arc(avatarX, avatarY, avatarRadius, 0, Math.PI * 2);
+  ctx.strokeStyle = '#FFF6E2';
+  ctx.lineWidth = 7;
+  ctx.stroke();
 
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 40px sans-serif';
-  ctx.fillText(`Welcome, ${displayName.slice(0, 20)}`, textX, 118);
+  // 3. Teks tengah
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
 
-  ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
-  ctx.font = '20px sans-serif';
-  ctx.fillText(`${member.guild.name}  ·  #${member.guild.memberCount}`, textX, 156);
+  // "SELAMAT DATANG": tengah x 512, y 292, 46 px, tebal 800, #FFF6E2
+  ctx.fillStyle = '#FFF6E2';
+  ctx.font = '800 46px "Gantari", sans-serif';
+  ctx.fillText('SELAMAT DATANG', 512, 292, 440);
+
+  // Nama member: tengah x 512, y 335, 32 px -> min 20 px, tebal 700, #FFC857, max width 400 px
+  const fittedName = fitText(ctx, displayName, 400, 32, 20, 700);
+  ctx.fillStyle = '#FFC857';
+  ctx.font = `700 ${fittedName.fontSize}px "Gantari", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+  ctx.fillText(fittedName.text, 512, 335);
+
+  // "Kamu anggota ke-[jumlah] di DapCode": tengah x 512, y 374, 22 px, tebal 500, #CFE5D6
+  const subtitleText = `Kamu anggota ke-${memberCount} di DapCode`;
+  const fittedSub = fitText(ctx, subtitleText, 400, 22, 16, 500);
+  ctx.fillStyle = '#CFE5D6';
+  ctx.font = `500 ${fittedSub.fontSize}px "Gantari", sans-serif`;
+  ctx.fillText(fittedSub.text, 512, 374);
 
   return canvas.toBuffer('image/png');
 }
 
+function buildWelcomeMessageText(member) {
+  const settings = getGuildSettings(member.guild.id);
+  const rulesRef = settings.rulesChannelId ? `<#${settings.rulesChannelId}>` : '#rules';
+  const rolesRef = settings.getRolesChannelId ? `<#${settings.getRolesChannelId}>` : '#get-roles';
+  const releasesRef = settings.newReleasesChannelId ? `<#${settings.newReleasesChannelId}>` : '#new-releases';
+  const generalRef = settings.generalChannelId ? `<#${settings.generalChannelId}>` : '#general';
+
+  return [
+    `Halo <@${member.id}>, makasih udah mampir ke DapCode! 🦦`,
+    'Di sini tempatnya source code website siap pakai, plus ngobrol bareng yang suka bikin web.',
+    '',
+    'Mulai dari sini:',
+    `1. Baca ${rulesRef}`,
+    `2. Pilih peran kamu di ${rolesRef}`,
+    `3. Lihat produk terbaru di ${releasesRef}`,
+    `4. Kenalan di ${generalRef}, lagi bikin website apa?`,
+  ].join('\n');
+}
+
 async function sendWelcomeForMember(member, overrideChannel = null) {
-  const cfg = getGuildConfig(member.guild.id).welcome;
-  const channelId = overrideChannel ? overrideChannel.id : cfg.channelId;
+  const settings = getGuildSettings(member.guild.id);
+  const legacyCfg = getGuildConfig(member.guild.id).welcome;
+  const channelId = overrideChannel ? overrideChannel.id : settings.welcomeChannelId || legacyCfg.channelId;
   if (!channelId) return false;
 
-  const channel = overrideChannel || member.guild.channels.cache.get(channelId);
+  const channel = overrideChannel || (await member.guild.channels.fetch(channelId).catch(() => null));
   if (!channel || !channel.isTextBased()) return false;
 
-  const buffer = await generateWelcomeCardBuffer(member, cfg);
-  const attachment = new AttachmentBuilder(buffer, { name: 'welcome-card.png' });
-  const messageText = formatTemplate(
-    cfg.subtitle || 'Selamat datang di **{server}**, {user}.',
-    member
-  );
+  const messageText = buildWelcomeMessageText(member);
+  const files = [];
 
+  try {
+    const buffer = await generateWelcomeCardBuffer({
+      displayName: member.user.globalName || member.user.username,
+      avatarUrl: member.user.displayAvatarURL({ extension: 'png', size: 256 }),
+      memberCount: member.guild.memberCount,
+    });
+    files.push(new AttachmentBuilder(buffer, { name: 'welcome-dapcode.png' }));
+  } catch (err) {
+    // Kalau gambar gagal dibuat, tetap kirim pesan teks
+    console.error('[WelcomeCard] Gagal membuat gambar, mengirim pesan teks saja:', err.message);
+  }
+
+  // Tanpa embed message, matikan mention @everyone/@here/role
   await channel.send({
     content: messageText,
-    files: [attachment],
+    files,
+    allowedMentions: { users: [member.id] },
   });
   return true;
 }
 
 async function handleSetupWelcome(interaction) {
   const channel = interaction.options.getChannel('channel', true);
-  const judul = interaction.options.getString('judul');
-  const pesan = interaction.options.getString('pesan');
-  const warna = interaction.options.getString('warna');
   const aktif = interaction.options.getBoolean('aktif');
+  const enabled = aktif !== null ? aktif : true;
 
-  if (warna && !isValidHexColor(warna)) {
-    return interaction.reply({
-      content: 'Format warna harus hex 6 digit, contoh: `#38bdf8` atau `#f43f5e`.',
-      ephemeral: true,
-    });
-  }
-
-  const updated = updateGuildConfig(interaction.guildId, (g) => {
+  updateGuildConfig(interaction.guildId, (g) => {
     g.welcome.channelId = channel.id;
-    g.welcome.enabled = aktif !== null ? aktif : true;
-    if (judul) g.welcome.title = judul.trim();
-    if (pesan) g.welcome.subtitle = pesan.trim();
-    if (warna) g.welcome.accentColor = warna.trim();
+    g.welcome.enabled = enabled;
   });
 
   const embed = new EmbedBuilder()
-    .setColor(updated.welcome.accentColor || '#38bdf8')
-    .setTitle('Welcome Card Berhasil Diatur')
+    .setColor('#22c55e')
+    .setTitle('Welcome Card Diatur')
     .addFields(
-      { name: 'Status', value: updated.welcome.enabled ? 'Aktif' : 'Nonaktif', inline: true },
-      { name: 'Channel', value: `<#${updated.welcome.channelId}>`, inline: true },
-      { name: 'Warna Aksen', value: updated.welcome.accentColor, inline: true },
-      { name: 'Judul Kartu', value: updated.welcome.title },
-      { name: 'Pesan Sambutan', value: updated.welcome.subtitle }
+      { name: 'Channel Welcome', value: `<#${channel.id}>`, inline: true },
+      { name: 'Status', value: enabled ? 'Aktif' : 'Nonaktif', inline: true }
     )
-    .setFooter({ text: 'Gunakan /test-welcome untuk melihat preview kartunya.' });
+    .setFooter({ text: 'Atur channel rules, get-roles, new-releases, & general lewat /settings.' });
 
   await interaction.reply({ embeds: [embed], ephemeral: true });
 }
 
 async function handleTestWelcome(interaction) {
-  const cfg = getGuildConfig(interaction.guildId).welcome;
-  if (!cfg.channelId) {
+  const settings = getGuildSettings(interaction.guildId);
+  const legacyCfg = getGuildConfig(interaction.guildId).welcome;
+  const targetId = settings.welcomeChannelId || legacyCfg.channelId;
+
+  if (!targetId) {
     return interaction.reply({
-      content: 'Welcome Card belum diatur. Jalankan `/setup-welcome` dulu ya.',
+      content: 'Channel welcome belum diatur. Atur dulu lewat `/settings` atau `/setup-welcome`.',
       ephemeral: true,
     });
   }
@@ -170,10 +217,11 @@ async function handleTestWelcome(interaction) {
   if (!ok) {
     return interaction.editReply('Gagal mengirim Welcome Card. Pastikan bot punya izin kirim pesan & lampiran di channel tujuan.');
   }
-  await interaction.editReply(`Preview Welcome Card berhasil dikirim ke <#${cfg.channelId}>!`);
+  await interaction.editReply(`Contoh Welcome Card berhasil dikirim ke <#${targetId}>!`);
 }
 
 module.exports = {
+  generateWelcomeCardBuffer,
   handleSetupWelcome,
   handleTestWelcome,
   sendWelcomeForMember,

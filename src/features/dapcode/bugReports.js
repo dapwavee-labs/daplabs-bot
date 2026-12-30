@@ -24,9 +24,9 @@ const { isStaffOrAdmin } = require('./help');
 const { ensureHelpAndStaffChannels } = require('./channels');
 
 const STATUS_STYLE = {
-  Open: { color: '#ef4444', icon: '🔴', label: 'Open' },
-  Investigating: { color: '#f59e0b', icon: '🟡', label: 'Investigating' },
-  Fixed: { color: '#22c55e', icon: '🟢', label: 'Fixed' },
+  Open: { color: '#22c55e', icon: '🟢', label: 'Open' },
+  Investigating: { color: '#16a34a', icon: '🟡', label: 'Investigating' },
+  Fixed: { color: '#15803d', icon: '🟢', label: 'Fixed' },
   Closed: { color: '#64748b', icon: '⚫', label: 'Closed' },
 };
 
@@ -36,7 +36,7 @@ function getStatusMeta(status) {
 
 function buildBugPanelEmbed() {
   return new EmbedBuilder()
-    .setColor('#38bdf8')
+    .setColor('#22c55e')
     .setTitle('Bug Report Center')
     .setDescription(
       [
@@ -334,8 +334,10 @@ async function handleBugReportCommand(interaction) {
     }
 
     await interaction.deferReply({ ephemeral: true });
-    const { bugReportsChannel } = await ensureHelpAndStaffChannels(interaction.guild);
     const settings = getGuildSettings(interaction.guildId);
+    const bugReportsChannel = settings.bugPanelChannelId
+      ? await interaction.guild.channels.fetch(settings.bugPanelChannelId).catch(() => interaction.channel)
+      : interaction.channel;
 
     let panelMsg = null;
     if (settings.bugPanelMessageId) {
@@ -440,18 +442,12 @@ async function handleBugReportModal(interaction) {
     });
 
     const settings = getGuildSettings(interaction.guildId);
-    let bugChannel = settings.bugPanelChannelId
+    const bugChannel = settings.bugPanelChannelId
       ? await interaction.guild.channels.fetch(settings.bugPanelChannelId).catch(() => null)
+      : interaction.channel;
+    const logChannel = settings.bugLogChannelId || settings.staffChannelId
+      ? await interaction.guild.channels.fetch(settings.bugLogChannelId || settings.staffChannelId).catch(() => null)
       : null;
-    let logChannel = settings.bugLogChannelId
-      ? await interaction.guild.channels.fetch(settings.bugLogChannelId).catch(() => null)
-      : null;
-
-    if (!bugChannel || !logChannel) {
-      const ensured = await ensureHelpAndStaffChannels(interaction.guild).catch(() => null);
-      bugChannel = bugChannel || ensured?.bugReportsChannel || null;
-      logChannel = logChannel || ensured?.bugLogsChannel || null;
-    }
 
     const patch = {};
 
