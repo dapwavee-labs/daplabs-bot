@@ -7,27 +7,24 @@ const {
   ButtonBuilder,
   ButtonStyle,
 } = require('discord.js');
-const { getGuildSettings, updateGuildSettings, getDonationLeaderboard, formatRupiah, addAuditLog } = require('../../dapcodeStore');
+const {
+  getGuildSettings,
+  updateGuildSettings,
+  getDonationLeaderboard,
+  formatRupiah,
+  addAuditLog,
+} = require('../../dapcodeStore');
 const { safeReply } = require('../../utils/rateLimiter');
 const { isStaffOrAdmin } = require('./help');
 
 const ROOT_DIR = path.join(__dirname, '..', '..', '..');
 const FOOTER_TEXT = 'DapCode • dapcode.pages.dev';
-
-const COLORS = {
-  INFO: '#23896F',
-  PRODUCT: '#F07A24',
-  DONATION: '#FFC857',
-  WARNING: '#E5484D',
-};
+const DAPWAVE_COLOR = '#23896F';
 
 function chMention(id, fallbackName) {
   return id ? `<#${id}>` : `#${fallbackName}`;
 }
 
-/**
- * Cari file gambar di aset/banner/<file> atau assets/banner/<file> (atau aset/<file> / assets/<file>).
- */
 function resolveAssetFile(filename, inBannerSubdir = true) {
   const candidates = inBannerSubdir
     ? [
@@ -46,74 +43,59 @@ function resolveAssetFile(filename, inBannerSubdir = true) {
 }
 
 /**
- * Susunan panel dua embed dengan banner (Embed 1: hanya gambar, Embed 2: isi + footer tanpa judul).
- * Jika file banner tidak ditemukan: kirim 1 embed tanpa banner, pakai judul biasa, dan catat di log.
+ * 1 Embed menyatu (Banner langsung di dalam embed yang sama) + warna DapWave (#23896F).
+ * Jika file banner belum ada, tetap tampil rapi dengan judul dan dicatat di log.
  */
-function buildBannerPanelMessage({
+function buildUnifiedPanel({
   panelKey,
   bannerFile,
   altText,
-  color,
-  fallbackTitle,
+  title,
   description,
   fields = [],
   components = [],
+  inBannerSubdir = true,
 }) {
-  const filePath = resolveAssetFile(bannerFile, true);
+  const filePath = bannerFile ? resolveAssetFile(bannerFile, inBannerSubdir) : null;
+  const files = [];
 
-  if (filePath) {
-    const attachment = new AttachmentBuilder(filePath, {
-      name: bannerFile,
-      description: altText,
-    });
-
-    const bannerEmbed = new EmbedBuilder()
-      .setColor(color)
-      .setImage(`attachment://${bannerFile}`);
-
-    const bodyEmbed = new EmbedBuilder()
-      .setColor(color)
-      .setDescription(description)
-      .setFooter({ text: FOOTER_TEXT });
-
-    if (fields.length > 0) bodyEmbed.addFields(fields);
-
-    return {
-      embeds: [bannerEmbed, bodyEmbed],
-      components,
-      files: [attachment],
-      hasBanner: true,
-    };
-  }
-
-  console.warn(`[Panels] File banner tidak ditemukan untuk "${panelKey}": aset/banner/${bannerFile} (menggunakan fallback tanpa banner)`);
-
-  const fallbackEmbed = new EmbedBuilder()
-    .setColor(color)
-    .setTitle(fallbackTitle)
+  const embed = new EmbedBuilder()
+    .setColor(DAPWAVE_COLOR)
     .setDescription(description)
     .setFooter({ text: FOOTER_TEXT });
 
-  if (fields.length > 0) fallbackEmbed.addFields(fields);
+  if (fields.length > 0) embed.addFields(fields);
+
+  if (filePath) {
+    files.push(
+      new AttachmentBuilder(filePath, {
+        name: bannerFile,
+        description: altText,
+      })
+    );
+    embed.setImage(`attachment://${bannerFile}`);
+  } else {
+    embed.setTitle(title);
+    if (bannerFile) {
+      console.warn(`[Panels] Banner "${bannerFile}" belum ditemukan untuk "${panelKey}" — memakai judul biasa.`);
+    }
+  }
 
   return {
-    embeds: [fallbackEmbed],
+    embeds: [embed],
     components,
-    files: [],
-    hasBanner: false,
+    files,
+    hasBanner: Boolean(filePath),
   };
 }
 
-// === PANEL DENGAN BANNER ===
-
 function buildRulesPanel(settings) {
-  const dontChatRef = chMention(settings.honeypotChannelId || settings.dontChatChannelId, 'dont-chat');
-  return buildBannerPanelMessage({
+  const dontChatRef = chMention(settings.honeypotChannelId, 'dont-chat');
+  return buildUnifiedPanel({
     panelKey: 'rules',
     bannerFile: 'rules.png',
-    altText: 'Banner Peraturan DapCode — Baca dulu, biar sama-sama enak',
-    color: '#23896F',
-    fallbackTitle: '📜 Peraturan DapCode',
+    altText: 'Banner Peraturan DapCode',
+    title: '📜 Peraturan DapCode',
     description: [
       '1. Saling sopan. Tanpa SARA, hinaan, dan konten dewasa.',
       '2. Jangan spam atau promosi tanpa izin admin.',
@@ -129,12 +111,11 @@ function buildRulesPanel(settings) {
 
 function buildFaqPanel(settings) {
   const openTicketRef = chMention(settings.openTicketChannelId || settings.supportPanelChannelId, 'open-ticket');
-  return buildBannerPanelMessage({
+  return buildUnifiedPanel({
     panelKey: 'faq',
     bannerFile: 'faq.png',
-    altText: 'Banner Yang sering ditanya — Jawaban cepat sebelum beli',
-    color: '#FFC857',
-    fallbackTitle: '❓ Yang sering ditanya',
+    altText: 'Banner Yang sering ditanya',
+    title: '❓ Yang sering ditanya',
     description: [
       '**Apa yang saya dapat?**',
       'File ZIP berisi source code dan panduan pemasangan.',
@@ -159,52 +140,53 @@ function buildFaqPanel(settings) {
 
 function buildOpenTicketPanel(settings) {
   const faqRef = chMention(settings.faqChannelId, 'faq');
-  // Satu tombol utama hijau (Buat tiket), sisanya abu-abu
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('sup_panel_create')
+      .setEmoji('🎫')
       .setLabel('Buat tiket')
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId('sup_panel_mine')
+      .setEmoji('📋')
       .setLabel('Tiket saya')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId('sup_panel_guide')
+      .setEmoji('📖')
       .setLabel('Panduan')
       .setStyle(ButtonStyle.Secondary)
   );
 
-  return buildBannerPanelMessage({
+  return buildUnifiedPanel({
     panelKey: 'open-ticket',
     bannerFile: 'open-ticket.png',
-    altText: 'Banner Butuh bantuan? — Buat tiket, cuma kamu dan tim yang lihat',
-    color: '#F07A24',
-    fallbackTitle: '🎫 Butuh bantuan?',
+    altText: 'Banner Butuh bantuan?',
+    title: '🎫 Butuh bantuan?',
     description: `Buat tiket privat untuk pertanyaan pembelian, pemasangan, atau produk DapCode. Siapkan nama produk dan jelaskan masalahnya. Cek ${faqRef} dulu, siapa tahu jawabannya sudah ada.`,
     components: [row],
   });
 }
 
 function buildBugReportsPanel() {
-  // Satu tombol utama hijau (Lapor bug), sisanya abu-abu
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('bug_panel_report')
+      .setEmoji('🐛')
       .setLabel('Lapor bug')
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId('bug_panel_mine')
+      .setEmoji('📋')
       .setLabel('Laporan saya')
       .setStyle(ButtonStyle.Secondary)
   );
 
-  return buildBannerPanelMessage({
+  return buildUnifiedPanel({
     panelKey: 'bug-reports',
     bannerFile: 'bug-reports.png',
-    altText: 'Banner Ketemu bug? — Laporin, nanti dicek',
-    color: '#4A8DB7',
-    fallbackTitle: '🐛 Lapor bug',
+    altText: 'Banner Ketemu bug?',
+    title: '🐛 Lapor bug',
     description: [
       'Tulis nama produk, langkah sampai errornya muncul, dan browser atau perangkat yang dipakai. Tambahkan screenshot kalau ada.',
       '',
@@ -218,16 +200,16 @@ function buildSuggestionsPanel() {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('idea_panel_open')
+      .setEmoji('💡')
       .setLabel('Tulis ide')
       .setStyle(ButtonStyle.Success)
   );
 
-  return buildBannerPanelMessage({
+  return buildUnifiedPanel({
     panelKey: 'suggestions',
     bannerFile: 'suggestions.png',
-    altText: 'Banner Titip ide — Mau dibikinin website apa?',
-    color: '#23896F',
-    fallbackTitle: '💡 Titip ide website',
+    altText: 'Banner Titip ide website',
+    title: '💡 Titip ide website',
     description: 'Mau DapCode bikin website apa berikutnya? Tekan tombol, tulis idemu, lalu yang lain bisa ikut memilih.',
     components: [row],
   });
@@ -236,17 +218,17 @@ function buildSuggestionsPanel() {
 function buildReviewsPanel() {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
+      .setEmoji('🛍️')
       .setLabel('Buka toko')
       .setStyle(ButtonStyle.Link)
       .setURL('https://dapcode.pages.dev')
   );
 
-  return buildBannerPanelMessage({
+  return buildUnifiedPanel({
     panelKey: 'reviews',
     bannerFile: 'reviews.png',
-    altText: 'Banner Kata pembeli — Pujian boleh, kritik juga',
-    color: '#FFC857',
-    fallbackTitle: '✨ Ulasan pembeli',
+    altText: 'Banner Kata pembeli',
+    title: '✨ Ulasan pembeli',
     description: 'Ulasan dari pembeli DapCode tampil di sini. Sudah beli? Tulis ulasanmu di toko. Kritik juga boleh, itu yang bikin produk kami makin bagus.',
     components: [row],
   });
@@ -255,22 +237,21 @@ function buildReviewsPanel() {
 function buildGetRolesPanel(settings) {
   const r = settings.selfRoleIds || {};
   const row1 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`selfrole:${r.umkm || 'unset_umkm'}`).setLabel('Pemilik Usaha').setStyle(ButtonStyle.Secondary).setDisabled(!r.umkm),
-    new ButtonBuilder().setCustomId(`selfrole:${r.freelancer || 'unset_freelancer'}`).setLabel('Freelancer').setStyle(ButtonStyle.Secondary).setDisabled(!r.freelancer),
-    new ButtonBuilder().setCustomId(`selfrole:${r.pelajar || 'unset_pelajar'}`).setLabel('Pelajar').setStyle(ButtonStyle.Secondary).setDisabled(!r.pelajar),
-    new ButtonBuilder().setCustomId(`selfrole:${r.developer || 'unset_dev'}`).setLabel('Developer').setStyle(ButtonStyle.Secondary).setDisabled(!r.developer)
+    new ButtonBuilder().setCustomId(`selfrole:${r.umkm || 'unset_umkm'}`).setEmoji('🏪').setLabel('Pemilik Usaha').setStyle(ButtonStyle.Secondary).setDisabled(!r.umkm),
+    new ButtonBuilder().setCustomId(`selfrole:${r.freelancer || 'unset_freelancer'}`).setEmoji('💼').setLabel('Freelancer').setStyle(ButtonStyle.Secondary).setDisabled(!r.freelancer),
+    new ButtonBuilder().setCustomId(`selfrole:${r.pelajar || 'unset_pelajar'}`).setEmoji('🎓').setLabel('Pelajar').setStyle(ButtonStyle.Secondary).setDisabled(!r.pelajar),
+    new ButtonBuilder().setCustomId(`selfrole:${r.developer || 'unset_dev'}`).setEmoji('💻').setLabel('Developer').setStyle(ButtonStyle.Secondary).setDisabled(!r.developer)
   );
   const row2 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`selfrole:${r.notifProduk || 'unset_np'}`).setLabel('Kabari Produk Baru').setStyle(ButtonStyle.Secondary).setDisabled(!r.notifProduk),
-    new ButtonBuilder().setCustomId(`selfrole:${r.notifPromo || 'unset_pr'}`).setLabel('Kabari Promo').setStyle(ButtonStyle.Secondary).setDisabled(!r.notifPromo)
+    new ButtonBuilder().setCustomId(`selfrole:${r.notifProduk || 'unset_np'}`).setEmoji('🔔').setLabel('Kabari Produk Baru').setStyle(ButtonStyle.Secondary).setDisabled(!r.notifProduk),
+    new ButtonBuilder().setCustomId(`selfrole:${r.notifPromo || 'unset_pr'}`).setEmoji('🏷️').setLabel('Kabari Promo').setStyle(ButtonStyle.Secondary).setDisabled(!r.notifPromo)
   );
 
-  return buildBannerPanelMessage({
+  return buildUnifiedPanel({
     panelKey: 'get-roles',
     bannerFile: 'get-roles.png',
-    altText: 'Banner Kamu yang mana? — Pilih peranmu di sini',
-    color: '#1A7A52',
-    fallbackTitle: '🎭 Kamu yang mana?',
+    altText: 'Banner Kamu yang mana?',
+    title: '🎭 Kamu yang mana?',
     description: 'Pilih yang paling cocok, boleh lebih dari satu. Klik lagi untuk melepas.',
     components: [row1, row2],
   });
@@ -297,17 +278,16 @@ function buildLeaderboardPanel(settings, guildId) {
   if (settings.donationLinkUrl && settings.donationLinkUrl.startsWith('http')) {
     components.push(
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setLabel('Ikut dukung').setStyle(ButtonStyle.Link).setURL(settings.donationLinkUrl)
+        new ButtonBuilder().setEmoji('💚').setLabel('Ikut dukung').setStyle(ButtonStyle.Link).setURL(settings.donationLinkUrl)
       )
     );
   }
 
-  return buildBannerPanelMessage({
+  return buildUnifiedPanel({
     panelKey: 'leaderboard',
     bannerFile: 'donation.png',
-    altText: 'Banner Dukung DapCode — Bantu Dapi bikin produk berikutnya',
-    color: '#7FBF9D',
-    fallbackTitle: '🏆 Dukung DapCode',
+    altText: 'Banner Dukung DapCode',
+    title: '🏆 Dukung DapCode',
     description: desc,
     fields,
     components,
@@ -315,92 +295,37 @@ function buildLeaderboardPanel(settings, guildId) {
 }
 
 function buildProductShowcasePanel() {
-  const imgPath = resolveAssetFile('restoflow.png', false);
-  const files = [];
-  const embed = new EmbedBuilder()
-    .setColor('#F07A24')
-    .setTitle('🛍️ RestoFlow')
-    .setDescription('Source code website restoran, siap diganti nama, menu, dan fotonya.')
-    .addFields(
-      { name: 'Harga', value: 'Rp100.000', inline: true },
-      { name: 'Bentuk', value: 'File ZIP dan panduan', inline: true },
-      { name: 'Cocok untuk', value: 'Restoran, kafe, freelancer', inline: false }
-    )
-    .setFooter({ text: FOOTER_TEXT });
-
-  if (imgPath) {
-    files.push(
-      new AttachmentBuilder(imgPath, {
-        name: 'restoflow.png',
-        description: 'Pratinjau produk RestoFlow dari DapCode',
-      })
-    );
-    embed.setImage('attachment://restoflow.png');
-  }
-
   const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setLabel('Lihat di toko').setStyle(ButtonStyle.Link).setURL('https://dapcode.pages.dev'),
-    new ButtonBuilder().setLabel('Beli di Lynk').setStyle(ButtonStyle.Link).setURL('https://lynk.id/dapwave/471jgg8pdn3r')
+    new ButtonBuilder().setEmoji('🛍️').setLabel('Lihat di toko').setStyle(ButtonStyle.Link).setURL('https://dapcode.pages.dev'),
+    new ButtonBuilder().setEmoji('🛒').setLabel('Beli di Lynk').setStyle(ButtonStyle.Link).setURL('https://lynk.id/dapwave/471jgg8pdn3r')
   );
 
-  return { embeds: [embed], components: [row], files, hasBanner: Boolean(imgPath) };
+  return buildUnifiedPanel({
+    panelKey: 'product-showcase',
+    bannerFile: 'restoflow.png',
+    altText: 'Pratinjau produk RestoFlow dari DapCode',
+    title: '🛍️ RestoFlow',
+    description: 'Source code website restoran, siap diganti nama, menu, dan fotonya.',
+    fields: [
+      { name: 'Harga', value: 'Rp100.000', inline: true },
+      { name: 'Bentuk', value: 'File ZIP dan panduan', inline: true },
+      { name: 'Cocok untuk', value: 'Restoran, kafe, freelancer', inline: false },
+    ],
+    components: [row],
+    inBannerSubdir: false,
+  });
 }
 
 const PANEL_BUILDERS = {
-  'open-ticket': {
-    label: 'open-ticket',
-    channelKey: 'openTicketChannelId',
-    msgKey: 'supportPanelMessageId',
-    build: (settings) => buildOpenTicketPanel(settings),
-  },
-  'bug-reports': {
-    label: 'bug-reports',
-    channelKey: 'bugPanelChannelId',
-    msgKey: 'bugPanelMessageId',
-    build: () => buildBugReportsPanel(),
-  },
-  rules: {
-    label: 'rules',
-    channelKey: 'rulesChannelId',
-    msgKey: 'rulesPanelMessageId',
-    build: (settings) => buildRulesPanel(settings),
-  },
-  faq: {
-    label: 'faq',
-    channelKey: 'faqChannelId',
-    msgKey: 'faqMessageId',
-    build: (settings) => buildFaqPanel(settings),
-  },
-  suggestions: {
-    label: 'suggestions',
-    channelKey: 'suggestionsChannelId',
-    msgKey: 'suggestionsPanelMessageId',
-    build: () => buildSuggestionsPanel(),
-  },
-  reviews: {
-    label: 'reviews',
-    channelKey: 'reviewsChannelId',
-    msgKey: 'reviewsPanelMessageId',
-    build: () => buildReviewsPanel(),
-  },
-  'get-roles': {
-    label: 'get-roles',
-    channelKey: 'getRolesChannelId',
-    msgKey: 'getRolesPanelMessageId',
-    build: (settings) => buildGetRolesPanel(settings),
-  },
-  leaderboard: {
-    label: 'leaderboard',
-    channelKey: 'donationLeaderboardChannelId',
-    msgKey: 'donationLeaderboardMessageId',
-    build: (settings, guildId) => buildLeaderboardPanel(settings, guildId),
-  },
-  'product-showcase': {
-    label: 'product-showcase',
-    channelKey: 'productShowcaseChannelId',
-    msgKey: 'productShowcaseMessageId',
-    build: () => buildProductShowcasePanel(),
-  },
+  'open-ticket': { label: 'open-ticket', channelKey: 'openTicketChannelId', msgKey: 'supportPanelMessageId', build: (s) => buildOpenTicketPanel(s) },
+  'bug-reports': { label: 'bug-reports', channelKey: 'bugPanelChannelId', msgKey: 'bugPanelMessageId', build: () => buildBugReportsPanel() },
+  rules: { label: 'rules', channelKey: 'rulesChannelId', msgKey: 'rulesPanelMessageId', build: (s) => buildRulesPanel(s) },
+  faq: { label: 'faq', channelKey: 'faqChannelId', msgKey: 'faqMessageId', build: (s) => buildFaqPanel(s) },
+  suggestions: { label: 'suggestions', channelKey: 'suggestionsChannelId', msgKey: 'suggestionsPanelMessageId', build: () => buildSuggestionsPanel() },
+  reviews: { label: 'reviews', channelKey: 'reviewsChannelId', msgKey: 'reviewsPanelMessageId', build: () => buildReviewsPanel() },
+  'get-roles': { label: 'get-roles', channelKey: 'getRolesChannelId', msgKey: 'getRolesPanelMessageId', build: (s) => buildGetRolesPanel(s) },
+  leaderboard: { label: 'leaderboard', channelKey: 'donationLeaderboardChannelId', msgKey: 'donationLeaderboardMessageId', build: (s, gid) => buildLeaderboardPanel(s, gid) },
+  'product-showcase': { label: 'product-showcase', channelKey: 'productShowcaseChannelId', msgKey: 'productShowcaseMessageId', build: () => buildProductShowcasePanel() },
 };
 
 async function upsertPanelToChannel(guild, guildId, panelKey, targetChannel, saveMessageId = true) {
@@ -413,7 +338,6 @@ async function upsertPanelToChannel(guild, guildId, panelKey, targetChannel, sav
   if (saveMessageId && settings[def.msgKey]) {
     const existing = await targetChannel.messages.fetch(settings[def.msgKey]).catch(() => null);
     if (existing) {
-      // Kosongkan attachments lama lalu pasang files baru agar banner tidak hilang dan tidak dobel
       await existing.edit({
         embeds: built.embeds,
         components: built.components,
@@ -452,27 +376,28 @@ async function handleSetupPanels(interaction) {
   const target = interaction.options.getString('target', true);
   const keys = resolveTargetKeys(target);
   const settings = getGuildSettings(interaction.guildId);
-
-  // Pratinjau hanya terlihat admin (ephemeral)
   const firstBuilt = PANEL_BUILDERS[keys[0]].build(settings, interaction.guildId);
 
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`panel_pub:preview:${target}:${interaction.user.id}`)
-      .setLabel('Kirim Contoh ke bot-setup')
+      .setEmoji('🧪')
+      .setLabel('Kirim ke bot-setup')
       .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`panel_pub:live:${target}:${interaction.user.id}`)
+      .setEmoji('🚀')
       .setLabel('Kirim ke Channel Asli')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`panel_pub:cancel:${target}:${interaction.user.id}`)
+      .setEmoji('✖️')
       .setLabel('Batal')
       .setStyle(ButtonStyle.Secondary)
   );
 
   await safeReply(interaction, {
-    content: `**Pratinjau Panel (${keys.join(', ')})** — Hanya terlihat oleh admin.\n${firstBuilt.hasBanner ? 'Banner ditemukan dan terlampir.' : 'Catatan: file banner belum ada di `aset/banner/`, menggunakan tampilan fallback dengan judul.'}`,
+    content: `**Pratinjau Panel (${keys.join(', ')})** — Hanya terlihat oleh admin.`,
     embeds: firstBuilt.embeds,
     files: firstBuilt.files,
     components: [row],
@@ -509,7 +434,7 @@ async function handlePanelButtons(interaction) {
     } else {
       const configuredId = settings[def.channelKey] || (key === 'open-ticket' ? settings.supportPanelChannelId : null);
       if (!configuredId) {
-        results.push(`• **${def.label}**: gagal (channel belum diatur di \`/settings\`)`);
+        results.push(`• **${def.label}**: gagal (atur channel di \`/settings\` dulu)`);
         continue;
       }
       targetChannel = await interaction.guild.channels.fetch(configuredId).catch(() => null);
@@ -520,17 +445,8 @@ async function handlePanelButtons(interaction) {
       continue;
     }
 
-    const res = await upsertPanelToChannel(
-      interaction.guild,
-      interaction.guildId,
-      key,
-      targetChannel,
-      mode === 'live'
-    );
-    const bannerNote = res.hasBanner ? 'dengan banner' : 'tanpa banner (file belum di aset/banner)';
-    results.push(
-      `• **${def.label}**: ${res.action === 'edited' ? 'diperbarui' : 'dikirim'} ke <#${res.channelId}> (${bannerNote})`
-    );
+    const res = await upsertPanelToChannel(interaction.guild, interaction.guildId, key, targetChannel, mode === 'live');
+    results.push(`• **${def.label}**: ${res.action === 'edited' ? 'diperbarui' : 'dikirim'} ke <#${res.channelId}>`);
   }
 
   addAuditLog({
@@ -551,7 +467,7 @@ async function handlePanelButtons(interaction) {
 }
 
 module.exports = {
-  COLORS,
+  DAPWAVE_COLOR,
   FOOTER_TEXT,
   buildRulesPanel,
   buildFaqPanel,
