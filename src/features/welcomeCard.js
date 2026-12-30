@@ -127,21 +127,9 @@ async function generateWelcomeCardBuffer({ displayName, avatarUrl, memberCount }
 }
 
 function buildWelcomeMessageText(member) {
-  const settings = getGuildSettings(member.guild.id);
-  const rulesRef = settings.rulesChannelId ? `<#${settings.rulesChannelId}>` : '#rules';
-  const rolesRef = settings.getRolesChannelId ? `<#${settings.getRolesChannelId}>` : '#get-roles';
-  const releasesRef = settings.newReleasesChannelId ? `<#${settings.newReleasesChannelId}>` : '#new-releases';
-  const generalRef = settings.generalChannelId ? `<#${settings.generalChannelId}>` : '#general';
-
   return [
     `Halo <@${member.id}>, makasih udah mampir ke DapCode! 🦦`,
     'Di sini tempatnya source code website siap pakai, plus ngobrol bareng yang suka bikin web.',
-    '',
-    'Mulai dari sini:',
-    `1. Baca ${rulesRef}`,
-    `2. Pilih peran kamu di ${rolesRef}`,
-    `3. Lihat produk terbaru di ${releasesRef}`,
-    `4. Kenalan di ${generalRef}, lagi bikin website apa?`,
   ].join('\n');
 }
 
@@ -169,9 +157,17 @@ async function sendWelcomeForMember(member, overrideChannel = null) {
     console.error('[WelcomeCard] Gagal membuat gambar, mengirim pesan teks saja:', err.message);
   }
 
-  // Tanpa embed message, matikan mention @everyone/@here/role
+  // Embed hijau serasi dengan warna Welcome Card DapCode (#1B5E43)
+  const embed = new EmbedBuilder()
+    .setColor('#1B5E43')
+    .setDescription(messageText);
+
+  if (files.length > 0) {
+    embed.setImage('attachment://welcome-dapcode.png');
+  }
+
   await channel.send({
-    content: messageText,
+    embeds: [embed],
     files,
     allowedMentions: { users: [member.id] },
   });
