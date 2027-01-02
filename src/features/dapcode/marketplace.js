@@ -1,5 +1,6 @@
 const {
   EmbedBuilder,
+  escapeMarkdown,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
@@ -31,63 +32,102 @@ const { checkRateLimit, safeReply } = require('../../utils/rateLimiter');
 // ==========================================
 // 1. LYNK.ID WEBHOOK & COMMANDS
 // ==========================================
+const CATALOG_URL = 'https://dapcode.pages.dev/katalog';
+const LYNK_TEST_TITLE = 'TEST Webhook POST';
+const oneLine = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
+const toAmount = (v) => Number(String(v ?? '').replace(/[^\d.-]/g, '')) || 0;
+
+// Judul di Lynk.id bisa lebih panjang, misalnya "RestoFlow - Landing Page Restoran".
+function findProductByTitle(title) {
+  const exact = findProduct(title);
+  if (exact) return exact;
+  const words = (v) => ` ${oneLine(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const text = words(title);
+  const found = listProducts().filter((p) => words(p.name).trim() && text.includes(words(p.name))).sort((a, b) => b.name.length - a.name.length);
+  return found.find((p) => text.startsWith(words(p.name))) || found[0] || null;
+}
+
 function normalizeLynkPayload(raw) {
   const msgData = raw?.data?.message_data || raw?.message_data || raw?.data || raw || {};
-  const email = String(
-    msgData.customer?.email || msgData.email || msgData.customer_email || msgData.buyer_email || raw.email || ''
-  ).trim().toLowerCase();
-  const productName = String(
-    msgData.items?.[0]?.title || msgData.product_name || msgData.item_name || msgData.title || raw.product || 'Produk DapCode'
-  ).trim();
-  const customerName = String(
-    msgData.customer?.name || msgData.customer_name || msgData.buyer_name || msgData.name || raw.customer || 'Customer'
-  ).trim();
-  const rawTotal = msgData.totals?.grandTotal ?? msgData.total ?? msgData.amount ?? raw.amount ?? 0;
-  const amount = Number(String(rawTotal).replace(/[^\d.-]/g, '')) || 0;
-  const status = String(raw?.data?.message_action || msgData.status || raw.status || 'SUCCESS').toUpperCase();
-
-  const matchedProduct = findProduct(productName);
+  const email = oneLine(msgData.customer?.email || msgData.email || raw.email).toLowerCase();
+  const titles = (Array.isArray(msgData.items) ? msgData.items : []).map((i) => oneLine(i?.title)).filter(Boolean);
+  if (!titles.length) titles.push(oneLine(msgData.product_name || raw.product) || 'Produk DapCode');
+  const products = titles.map((title) => {
+    const product = findProductByTitle(title);
+    return { productId: product?.id || null, productName: product?.name || title };
+  });
+  const totals = msgData.totals || {};
   return {
     email,
-    productId: matchedProduct ? matchedProduct.id : null,
-    productName: matchedProduct ? matchedProduct.name : productName,
-    customerName,
-    amount,
-    status,
+    products,
+    customerName: oneLine(msgData.customer?.name || msgData.customer_name || raw.customer) || 'Customer',
+    paid: toAmount(totals.customerPay ?? msgData.amount ?? raw.amount),
+    amount: toAmount(totals.grandTotal ?? msgData.amount ?? raw.amount),
+    status: oneLine(raw?.data?.message_action || msgData.status || raw.status || 'SUCCESS').toUpperCase(),
     refId: msgData.refId ? String(msgData.refId).slice(0, 200) : null,
   };
 }
 
-async function broadcastLynkOrder(client, rawPayload) {
-  const order = normalizeLynkPayload(rawPayload);
-  // Lynk.id bisa mengirim kabar yang sama dua kali. Yang sudah tercatat dilewati.
-  if (order.refId && loadDb().lynkOrders.some((o) => o.refId === order.refId)) return { delivered: 0, order };
-  if (order.email || order.refId) recordLynkOrder(order);
+const plain = (v, max = 200) => escapeMarkdown(oneLine(v).slice(0, max), { maskedLink: true });
+const productList = (order) => [...new Set(order.products.map((p) => plain(p.productName)))].join('\n').slice(0, 1024);
 
-  const db = loadDb();
-  let delivered = 0;
+// Hanya untuk pemilik toko. Email sengaja tidak ditampilkan.
+function buildPrivateOrder(order) {
+  const name = /\S+@\S+\.\S+/.test(order.customerName) ? 'Tidak diisi' : plain(order.customerName, 100);
+  const money = (n) => (n > 0 ? formatRupiah(n) : 'Tidak ada');
+  return {
+    embeds: [new EmbedBuilder().setColor('#22c55e').setTitle('Order baru').addFields(
+      { name: 'Produk', value: productList(order) },
+      { name: 'Pembeli', value: name },
+      { name: 'Dibayar', value: money(order.paid), inline: true },
+      { name: 'Uang masuk', value: money(order.amount), inline: true }
+    ).setFooter({ text: 'Lynk.id' }).setTimestamp()],
+    allowedMentions: { parse: [] },
+  };
+}
 
-  const embed = new EmbedBuilder()
-    .setColor('#22c55e')
-    .setTitle('Order Baru — Lynk.id')
-    .addFields(
-      { name: 'Produk', value: order.productName, inline: true },
-      { name: 'Pembeli', value: order.customerName, inline: true },
-      { name: 'Total', value: order.amount > 0 ? formatRupiah(order.amount) : '—', inline: true },
-      { name: 'Status', value: order.status, inline: true }
-    )
-    .setFooter({ text: 'Lynk.id • DapCode Assistant' })
-    .setTimestamp();
+// Dilihat semua member: tanpa nama, email, atau harga.
+function buildPublicOrder(order) {
+  return {
+    embeds: [new EmbedBuilder().setColor('#22c55e').setTitle('Ada yang baru beli!')
+      .setDescription(`**${productList(order)}**\n\nTerima kasih sudah belanja di DapCode!`)],
+    components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setLabel('Lihat katalog').setStyle(ButtonStyle.Link).setURL(CATALOG_URL))],
+    allowedMentions: { parse: [] },
+  };
+}
 
-  for (const [, settings] of Object.entries(db.guildSettings || {})) {
-    if (!settings.lynkChannelId || settings.lynkEnabled === false) continue;
-    const ch = await client.channels.fetch(settings.lynkChannelId).catch(() => null);
-    if (!ch || !ch.isTextBased()) continue;
-    await ch.send({ embeds: [embed] }).catch(() => {});
-    delivered += 1;
+async function broadcastLynkOrder(client, rawPayload, { simulation = false } = {}) {
+  const info = rawPayload?.data || {};
+  if (!simulation) {
+    if (info.message_title === LYNK_TEST_TITLE) return { delivered: 0 };
+    if (rawPayload?.event !== 'payment.received' || info.message_action !== 'SUCCESS') return { delivered: 0 };
+    // Belum tersambung ke Discord: jangan dicatat dulu, supaya kiriman ulangnya masih diterima.
+    if (!client.isReady()) throw new Error('Bot belum tersambung ke Discord.');
   }
 
-  return { delivered, order };
+  const order = normalizeLynkPayload(rawPayload);
+  if (order.refId && loadDb().lynkOrders.some((o) => o.refId === order.refId)) return { delivered: 0, sudah: true };
+  for (const product of order.products) recordLynkOrder({ ...order, ...product });
+
+  const targets = Object.values(loadDb().guildSettings || {}).flatMap((s) => [
+    s.lynkEnabled !== false && s.lynkChannelId && ['pribadi', s.lynkChannelId, buildPrivateOrder],
+    !simulation && s.salesChannelId && ['publik', s.salesChannelId, buildPublicOrder],
+  ]).filter(Boolean);
+
+  // Dikirim terpisah, jadi satu channel yang gagal tidak menahan yang lain.
+  const results = await Promise.all(targets.map(async ([kind, channelId, build]) => {
+    try {
+      const channel = await client.channels.fetch(channelId);
+      if (!channel?.isTextBased()) throw new Error('bukan channel teks');
+      await channel.send(build(order));
+      return true;
+    } catch (err) {
+      // Hanya kode kesalahannya, karena isi error Discord memuat data pembeli.
+      console.error(`[Order] Gagal kirim ke channel ${kind}: ${err.code || err.name}`);
+      return false;
+    }
+  }));
+  return { delivered: results.filter(Boolean).length };
 }
 
 async function handleSetupLynk(interaction) {
@@ -129,7 +169,7 @@ async function handleTestLynk(interaction) {
     customer: interaction.user.username,
     amount: product.price,
     status: 'SUCCESS',
-  });
+  }, { simulation: true });
 
   await safeReply(interaction, {
     content: `Simulasi order **${product.name}** untuk email \`${email}\` berhasil dicatat! Sekarang kamu bisa coba klik **Verify Email** dengan email tersebut.`,

@@ -214,6 +214,7 @@ nav{scroll-padding:40px}
 .periksa,.catatan,.daftar-pilih{grid-template-columns:minmax(0,1fr)}
 nav a>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}nav a em{flex:none;min-width:24px;padding:1px 7px;text-align:center}
 .dc-embed :is(.besar,.dc-gambar){grid-column:1/-1;max-width:100%}
+#form .baris>.bidang:last-child:nth-child(odd):not(:first-child){grid-column:1/-1}
 
 /* gerak adegan sungai, dari website DapCode */
 .tangan-papan{position:absolute;z-index:3;right:39px;top:-9px;width:104px;height:24px}
@@ -426,7 +427,7 @@ const FITUR = {
 const KELOLA = ['tickets', 'reports', 'members', 'backup'];
 const KONEKSI = { nama: 'Koneksi', ket: 'Cek dashboard, bot, dan Discord' };
 const GRUP = ['Pesan', 'Komunitas', 'Kelola'];
-const CHANNEL = { rulesChannelId: 'Rules', announcementsChannelId: 'Announcements', getRolesChannelId: 'Get roles', generalChannelId: 'General', showcaseChannelId: 'Showcase', devTalkChannelId: 'Dev talk', suggestionsChannelId: 'Suggestions', faqChannelId: 'FAQ', openTicketChannelId: 'Open ticket', bugPanelChannelId: 'Bug reports', newReleasesChannelId: 'New releases', changelogChannelId: 'Changelog', productShowcaseChannelId: 'Product showcase', reviewsChannelId: 'Reviews', vouchChannelId: 'Testimoni', donationChannelId: 'Donasi masuk', donationLeaderboardChannelId: 'Leaderboard donasi', lynkChannelId: 'Order Lynk', websiteNotifChannelId: 'Kabar website', staffChannelId: 'Channel staf' };
+const CHANNEL = { rulesChannelId: 'Rules', announcementsChannelId: 'Announcements', getRolesChannelId: 'Get roles', generalChannelId: 'General', showcaseChannelId: 'Showcase', devTalkChannelId: 'Dev talk', suggestionsChannelId: 'Suggestions', faqChannelId: 'FAQ', openTicketChannelId: 'Open ticket', bugPanelChannelId: 'Bug reports', newReleasesChannelId: 'New releases', changelogChannelId: 'Changelog', productShowcaseChannelId: 'Product showcase', reviewsChannelId: 'Reviews', vouchChannelId: 'Testimoni', donationChannelId: 'Donasi masuk', donationLeaderboardChannelId: 'Leaderboard donasi', websiteNotifChannelId: 'Kabar website', lynkChannelId: 'Order pribadi', salesChannelId: 'Order publik', staffChannelId: 'Channel staf' };
 const WARNA = ['#22c55e', '#1a7a52', '#0f3d2e', '#5fb8d4', '#5865f2', '#f07a24', '#ffc857', '#f47fff', '#a8321f', '#a9b7ae'];
 const LENCANA = [[35, 'Dapi', '5-dapi'], [20, 'Penyu', '4-penyu'], [10, 'Ikan', '3-ikan'], [5, 'Kerang', '2-kerang'], [1, 'Batu', '1-batu']];
 

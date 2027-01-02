@@ -51,7 +51,7 @@ function startHttpServer({ client, onTakoDonation, onLynkOrder, onWebsiteVouch, 
     if (!req.body || typeof req.body !== 'object') return res.status(400).json({ ok: false, error: 'Isi kiriman bukan JSON' });
     try {
       const result = handler ? await handler(req.body) : { delivered: 0 };
-      return res.json({ ok: true, delivered: result.delivered });
+      return res.json({ ok: true, delivered: result.delivered, ...(result.sudah && { sudah: true }) });
     } catch (err) {
       console.error(`[Webhook ${label}] Error:`, err);
       return res.status(500).json({ ok: false, error: 'Gagal diproses' });

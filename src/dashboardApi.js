@@ -21,7 +21,7 @@ const CHANNEL_SETTINGS = [
   'suggestionsChannelId', 'openTicketChannelId', 'faqChannelId', 'bugPanelChannelId',
   'announcementsChannelId', 'changelogChannelId', 'showcaseChannelId', 'devTalkChannelId',
   'reviewsChannelId', 'productShowcaseChannelId', 'donationChannelId', 'donationLeaderboardChannelId',
-  'lynkChannelId', 'websiteNotifChannelId', 'vouchChannelId', 'staffChannelId',
+  'lynkChannelId', 'salesChannelId', 'websiteNotifChannelId', 'vouchChannelId', 'staffChannelId',
 ];
 
 const str = (v, max) => String(v ?? '').slice(0, max);
@@ -203,12 +203,15 @@ async function saveModule(guild, name, body, pick) {
     if (body.enabled === true && !roleId) throw new FieldError('Pilih rolenya dulu.', 'roleId');
     return updateGuildSettings(guildId, { autoRoleId: roleId, memberRoleId: roleId, autoRoleEnabled: body.enabled === true });
   }
+  // Order pribadi memuat nama dan nominal pembeli, jadi tidak boleh satu channel dengan yang publik.
+  if (body.salesChannelId && body.salesChannelId === body.lynkChannelId) throw new FieldError('Pakai channel yang beda dari Order pribadi.', 'salesChannelId');
   // Yang tidak berubah dilewati, supaya channel yang sudah dihapus tidak menggagalkan simpan.
   const current = getGuildSettings(guildId);
   const patch = {};
   for (const key of CHANNEL_SETTINGS) {
     if ((body[key] || null) !== (current[key] || null)) patch[key] = pick.channel(body[key], key);
   }
+  if (patch.lynkChannelId) patch.lynkEnabled = true;
   return updateGuildSettings(guildId, patch);
 }
 

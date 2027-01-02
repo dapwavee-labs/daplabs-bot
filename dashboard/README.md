@@ -19,5 +19,5 @@ Semua kiriman ditolak kalau kuncinya kosong, salah, atau belum dipasang di `.env
 | --- | --- | --- |
 | `/webhook/bagibagi` | `BAGIBAGI_WEBHOOK_SECRET` | header `x-bagibagi-signature`, HMAC-SHA256 dari isi kiriman |
 | `/webhook/tako` | `TAKO_WEBHOOK_SECRET` | header `x-tako-signature`, HMAC-SHA256 dari isi kiriman |
-| `/webhook/lynk` | `LYNK_MERCHANT_KEY` | header `x-lynk-signature`, SHA-256 dari grandTotal, refId, message_id, dan kunci |
+| `/webhook/lynk` | `LYNK_MERCHANT_KEY` | header `x-lynk-signature-v2`, HMAC-SHA256 dari timestamp dan isi kiriman. Tanpa header itu: `x-lynk-signature`, SHA-256 dari grandTotal, refId, message_id, dan kunci |
 | `/webhook/vouch`, `/webhook/website` | `WEBSITE_API_KEY` | header `x-api-key` |

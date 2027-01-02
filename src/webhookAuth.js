@@ -15,8 +15,19 @@ function signedBody(req, key, header) {
   return same(sign, hmac(key, req.rawBody || '')) || same(sign, hmac(key, JSON.stringify(req.body ?? null)));
 }
 
-// Lynk.id: sha256(grandTotal + refId + message_id + Merchant Key).
+const LYNK_MAX_AGE = 5 * 60; // detik
+
+// Lynk.id V2: HMAC-SHA256 dari "timestamp\nisi asli", kuncinya Merchant Key.
+function signedByLynkV2(req, key) {
+  const time = String(req.headers['x-lynk-timestamp'] || '').trim();
+  if (!/^\d{1,12}$/.test(time) || Math.abs(Date.now() / 1000 - Number(time)) > LYNK_MAX_AGE) return false;
+  const sign = String(req.headers['x-lynk-signature-v2']).trim().toLowerCase();
+  return same(sign, hmac(key, `${time}\n${req.rawBody || ''}`));
+}
+
+// Cara lama, hanya kalau header V2 tidak ada: sha256(grandTotal + refId + message_id + Merchant Key).
 function signedByLynk(req, key) {
+  if (req.headers['x-lynk-signature-v2'] !== undefined) return signedByLynkV2(req, key);
   const { message_data: order, message_id: messageId } = req.body?.data || {};
   const total = order?.totals?.grandTotal;
   if (!order?.refId || !messageId || total === undefined) return false;
